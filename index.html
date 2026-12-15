@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#c60b1e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Números">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Spanish numbers</title>
+<meta name="claude:search" content="A practice app for learning numbers in Spanish, from cero to un millón. Pick a range and a mode: choose the right word, write the number in Spanish, type the digits from a Spanish word, or listen and type what you hear. Big lottery-ball style number on a red and gold card, with tips on how each number is built, a pattern guide and a converter; wrong answers can be retried for any number. Like flashcards or a language drill.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#140b0c);--ink:light-dark(#1d1213,#f6ecea);--soft:light-dark(#6b5a58,#c4b0ad);--red:light-dark(#c60b1e,#8f0816);--redink:light-dark(#c60b1e,#ff6b78);--gold:#ffc400;--card:light-dark(#fff,#21151600);--panel:light-dark(#fff,#211516);--line:light-dark(#ecdcd9,#3a2627);--chip:light-dark(#fff6d6,#2c2012);--ok:light-dark(#0b7a3e,#5fd38f)}
+@supports not (color:light-dark(#000,#fff)){:root{--bg:#fff;--ink:#1d1213;--soft:#6b5a58;--red:#c60b1e;--redink:#c60b1e;--panel:#fff;--line:#ecdcd9;--chip:#fff6d6;--ok:#0b7a3e}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--red);color:#fff;padding-top:max(clamp(28px,4vw,64px),calc(env(safe-area-inset-top,0px) + 16px))}
+html{background:var(--red)}
+.conv{padding-bottom:max(clamp(28px,4vw,64px),calc(env(safe-area-inset-bottom,0px) + 20px))}
+.inst{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--gold);color:#2a1a00;border-radius:14px;padding:10px 14px;margin:0 0 16px;font-size:15px}
+.inst[hidden]{display:none}
+.inst button{font:inherit;font-weight:700;min-height:44px;padding:8px 16px;border-radius:10px;border:0;background:#2a1a00;color:#fff;cursor:pointer}
+.inst .x{background:transparent;color:#2a1a00;font-weight:400;margin-inline-start:auto}
+.top h1{font-weight:800;font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 6px}
+.top .lead{margin:0 0 22px;max-width:60ch;color:#ffe9b0}
+.game{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:20px;align-items:start}
+@media(max-width:820px){.game{grid-template-columns:minmax(0,1fr)}}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.seg button{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:999px;border:2px solid rgba(255,255,255,.45);background:transparent;color:#fff;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#2a1a00;font-weight:700}
+.lbl{font-size:14px;color:#ffe9b0;margin:4px 0 6px}
+.card{background:var(--panel);color:var(--ink);border-radius:22px;padding:clamp(18px,3vw,32px);box-shadow:0 18px 0 -8px rgba(0,0,0,.18);margin-top:14px}
+.q{display:flex;gap:clamp(16px,3vw,32px);align-items:center;flex-wrap:wrap;justify-content:center}
+@media(max-width:520px){.top .lead{display:none}.ball{width:130px}.top h1{margin-bottom:14px}}
+.ball{flex:none;width:clamp(140px,30vw,210px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe27a,var(--gold) 45%,#d99a00);display:grid;place-items:center;box-shadow:inset -10px -14px 0 rgba(150,90,0,.25),0 10px 0 -2px rgba(0,0,0,.15)}
+.ball span{width:74%;aspect-ratio:1;border-radius:50%;background:#fffdf5;color:#1d1213;display:grid;place-items:center;font-weight:800;line-height:1;text-align:center;font-variant-numeric:tabular-nums}
+.qt{flex:1 1 220px}
+.ask{font-size:15px;color:var(--soft);margin:0 0 4px}
+.word{font-size:clamp(24px,3.6vw,34px);font-weight:700;line-height:1.15;margin:0 0 12px;overflow-wrap:anywhere}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input{font:inherit;font-size:18px;min-height:48px;padding:10px 14px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);flex:1 1 200px;width:100%}
+input:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.btn{font:inherit;font-weight:700;min-height:48px;padding:10px 20px;border-radius:12px;border:0;background:var(--red);color:#fff;cursor:pointer}
+.btn.alt{background:transparent;color:var(--ink);border:2px solid var(--line);font-weight:500}
+.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:4px}
+@media(max-width:480px){.choices{grid-template-columns:minmax(0,1fr)}}
+.choices button{font:inherit;font-size:17px;text-align:start;min-height:52px;padding:10px 14px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;overflow-wrap:anywhere}
+.choices button:hover{border-color:var(--gold)}
+.choices .right{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--bg))}
+.choices .wrong{border-color:var(--redink);background:color-mix(in srgb,var(--redink) 12%,var(--bg))}
+.choices b{color:var(--soft);font-weight:500;margin-inline-end:8px}
+.fb{margin-top:16px;padding-top:14px;border-top:2px dashed var(--line)}
+.fb:empty{display:none}
+.fb h3{margin:0 0 4px;font-size:20px}
+.fb .y{color:var(--ok)}.fb .n{color:var(--redink)}
+.fb ul{margin:8px 0 12px;padding-inline-start:20px;color:var(--soft)}
+.say{flex:none;width:44px;height:44px;border-radius:50%;border:2px solid var(--line);background:var(--bg);color:var(--ink);display:inline-grid;place-items:center;cursor:pointer;vertical-align:middle;padding:0}
+.say svg{width:20px;height:20px}
+.nosay .say,.nosay .needsay{display:none!important}
+.side{display:grid;gap:12px}
+.stat{background:rgba(0,0,0,.16);border-radius:16px;padding:14px 16px}
+.stat .k{font-size:14px;color:#ffe9b0}
+.stat .v{font-size:34px;font-weight:800;line-height:1.1}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.miss{font-size:15px;color:#ffe9b0}
+.miss button{font:inherit;font-size:14px;background:none;border:0;color:#fff;text-decoration:underline;cursor:pointer;padding:8px 0;min-height:44px}
+.opt{display:flex;align-items:center;gap:8px;font-size:15px;color:#ffe9b0;min-height:44px}
+.opt select{font:inherit;font-size:16px;min-height:44px;flex:1 1 160px;padding:6px 10px;border-radius:10px;border:0;background:#fff;color:#1d1213}
+.opt input{width:20px;height:20px;min-height:0;flex:none}
+.note{font-size:14px;color:#ffe9b0;margin:6px 0 0}
+h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 6px}
+.sub{color:var(--soft);margin:0 0 22px;max-width:65ch}
+.rule{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:8px 24px;padding:18px 0;border-top:2px solid var(--line)}
+@media(max-width:640px){.rule{grid-template-columns:minmax(0,1fr)}}
+.rule h3{margin:0;font-size:22px;color:var(--redink)}
+.rule p{margin:0 0 10px;max-width:70ch}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:inherit;display:flex;gap:8px;align-items:baseline;min-height:44px;padding:8px 12px;border-radius:12px;border:0;background:var(--chip);color:var(--ink);cursor:pointer;text-align:start}
+.chip b{font-weight:800;font-variant-numeric:tabular-nums}
+.chip:hover{outline:2px solid var(--gold)}
+.conv{background:var(--gold);color:#2a1a00}
+.conv .sub{color:#5a4200}
+.conv input{max-width:360px;background:#fff;color:#1d1213;border-color:#e0ac00}
+.out{font-size:clamp(24px,3.6vw,38px);font-weight:700;line-height:1.2;margin:16px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.out span{overflow-wrap:anywhere}
+.conv .say{background:#fff;color:#1d1213;border-color:#e0ac00}
+@media(prefers-reduced-motion:no-preference){.ball.pop{animation:pop .35s ease}@keyframes pop{50%{transform:scale(1.06)}}}
+</style>
+</head>
+<body>
+<header class="band top">
+<div class="wrap">
+<div class="inst" id="inst" hidden><span id="instTxt"></span><button id="instGo" hidden>Install</button><button class="x" id="instX" aria-label="Close">Not now</button></div>
+<h1>Spanish numbers</h1>
+<p class="lead">Practise reading, writing and hearing numbers until they come without thinking. Missed numbers come back later.</p>
+
+<div class="game">
+<div>
+<div class="lbl">Range</div>
+<div class="seg" id="ranges"></div>
+<div class="lbl">Mode</div>
+<div class="seg" id="modes"></div>
+
+<div class="card">
+<div class="q">
+<div class="ball" id="ball"><span id="num">7</span></div>
+<div class="qt">
+<p class="ask" id="ask">Pick the Spanish word</p>
+<p class="word" id="word"></p>
+<div id="area"></div>
+</div>
+</div>
+<div class="fb" id="fb" aria-live="polite"></div>
+</div>
+</div>
+
+<aside class="side">
+<div class="stats">
+<div class="stat"><div class="k">Correct</div><div class="v" id="sOk">0</div></div>
+<div class="stat"><div class="k">Avg time, last 20</div><div class="v" id="sTry">–</div></div>
+<div class="stat"><div class="k">Streak</div><div class="v" id="sStr">0</div></div>
+<div class="stat"><div class="k">Best streak</div><div class="v" id="sBest">0</div></div>
+</div>
+<div class="miss" id="miss"></div>
+<label class="opt needsay" style="flex-wrap:wrap">Voice <select id="voice"></select></label>
+<label class="opt needsay"><input type="checkbox" id="slow"> Slow speech</label>
+<label class="opt needsay"><input type="checkbox" id="auto" checked> Say the answer after each question</label>
+<p class="note" id="voiceNote" hidden>No Spanish voice on this device, so audio may sound off. Add one in your system’s speech settings.</p>
+<button class="btn alt" id="reset" style="color:#fff;border-color:rgba(255,255,255,.45)">Reset score</button>
+</aside>
+</div>
+</div>
+</header>
+
+<section class="band">
+<div class="wrap">
+<h2>How Spanish numbers are built</h2>
+<p class="sub">Once you know about forty words, you can say any number. Tap a number to hear it.</p>
+<div id="rules"></div>
+</div>
+</section>
+
+<section class="band conv">
+<div class="wrap">
+<h2>Say any number</h2>
+<p class="sub">Type a number up to 999,999,999 to see and hear it in Spanish.</p>
+<input id="cin" inputmode="numeric" autocomplete="off" value="2026" aria-label="Number to convert">
+<div class="out"><span id="cout"></span><button class="say" id="csay" aria-label="Hear it"></button></div>
+</div>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+
+/* ---------- number → Spanish ---------- */
+const U=['cero','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciséis','diecisiete','dieciocho','diecinueve','veinte','veintiuno','veintidós','veintitrés','veinticuatro','veinticinco','veintiséis','veintisiete','veintiocho','veintinueve'];
+const T=['','','','treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa'];
+const H=['','ciento','doscientos','trescientos','cuatrocientos','quinientos','seiscientos','setecientos','ochocientos','novecientos'];
+const lt100=n=>n<30?U[n]:T[Math.floor(n/10)]+(n%10?' y '+U[n%10]:'');
+const lt1000=n=>n<100?lt100(n):n===100?'cien':H[Math.floor(n/100)]+(n%100?' '+lt100(n%100):'');
+const apoc=s=>s.replace(/veintiuno$/,'veintiún').replace(/uno$/,'un');
+function es(n){
+  if(n<1000) return lt1000(n);
+  if(n<1e6){const k=Math.floor(n/1000),r=n%1000;return (k===1?'mil':apoc(lt1000(k))+' mil')+(r?' '+lt1000(r):'');}
+  const m=Math.floor(n/1e6),r=n%1e6;
+  return (m===1?'un millón':apoc(es(m))+' millones')+(r?' '+es(r):'');
+}
+const fmt=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+const norm=s=>s.toLowerCase().replace(/[-–]/g,' ').replace(/\s+/g,' ').trim();
+const strip=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function tips(n){
+  const t=[],r=n%100,last=n%1000,h=Math.floor(last/100),k=Math.floor(n/1000)%1000,hk=Math.floor(k/100);
+  if(r>=11&&r<=15) t.push('11–15 have their own words: once, doce, trece, catorce, quince.');
+  if(r>=16&&r<=29&&r!==20) t.push('16–29 are one word: dieci‑ (ten and…) or veinti‑ (twenty and…).');
+  if(r>30&&r%10) t.push('From 31 on, tens and units are joined with “y”: '+lt100(r)+'.');
+  if(Math.floor(r/10)===6||Math.floor(r/10)===7) t.push('Don’t mix up sesenta (60) and setenta (70).');
+  if(last===100) t.push('Exactly 100 is “cien”. 101–199 use “ciento”.');
+  else if(h===1) t.push('101–199 use “ciento”, never “cien”.');
+  if([5,7,9].includes(h)||[5,7,9].includes(hk)) t.push('Irregular hundreds: 500 quinientos, 700 setecientos, 900 novecientos.');
+  if(n>=1000&&n<2000) t.push('1,000 is just “mil”, never “un mil”.');
+  if(n>=1000&&k>1&&k%10===1&&k%100!==11) t.push('“uno” shortens to “un” before mil: '+apoc(lt1000(k))+' mil.');
+  if(n>=2000&&n<1e6) t.push('“mil” never changes: dos mil, diez mil, cien mil.');
+  if(n>=1e6) t.push('One million is “un millón”; more are “millones”.');
+  return t;
+}
+
+/* ---------- speech ---------- */
+const syn=window.speechSynthesis;let voice=null;
+let chosen='';try{chosen=localStorage.getItem('esnumVoice')||''}catch(e){}
+const vscore=v=>(/^es[-_]ES/i.test(v.lang)?3:0)+(/natural|neural|online|premium|enhanced|mejorad|google/i.test(v.name)?6:0)+(/m[oó]nica|paulina|marisol|luc[ií]a|elvira|[aá]lvaro|jorge|helena|laura/i.test(v.name)?2:0)+(/eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|albert|bad news|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox/i.test(v.name)?-10:0);
+let voices=[];
+function pickVoice(){
+  voices=syn.getVoices().filter(v=>/^es/i.test(v.lang)).sort((a,b)=>vscore(b)-vscore(a));
+  voice=voices.find(v=>v.voiceURI===chosen)||voices[0]||null;
+  const sel=$('#voice');sel.innerHTML=voices.map((v,i)=>`<option value="${i}">${esc(v.name.replace(/\s*\(.*\)/,''))} (${esc(v.lang)})</option>`).join('');
+  if(voice)sel.value=voices.indexOf(voice);
+  sel.closest('label').style.display=voices.length<2?'none':'';
+  $('#voiceNote').hidden=!!voice||!syn.getVoices().length;
+}
+$('#voice').onchange=e=>{voice=voices[+e.target.value]||null;try{localStorage.setItem('esnumVoice',voice?voice.voiceURI:'')}catch(_){}if(voice)say('veintiuno, cuarenta y siete, cien');};
+function say(t){if(!syn)return;try{syn.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=voice?voice.lang:'es-ES';if(voice)u.voice=voice;u.rate=$('#slow').checked?.7:.9;syn.speak(u);}catch(e){}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-say]');if(b)say(b.dataset.say);});
+
+/* ---------- state ---------- */
+const R={r20:[0,20,'0–20'],r100:[0,100,'0–100'],r1k:[100,999,'100–999'],r1m:[1000,1000000,'1,000–1 million']};
+const M={choose:'Pick the word',read:'Number → Spanish',write:'Spanish → number',listen:'Listen'};
+let S={range:'r20',mode:'choose',n:7,done:false,stats:{ok:0,tried:0,streak:0,best:0},missed:{}};
+try{const d=JSON.parse(localStorage.getItem('esnum')||'null');if(d){if(R[d.range])S.range=d.range;if(M[d.mode])S.mode=d.mode;if(d.stats)S.stats=d.stats;if(d.missed)S.missed=d.missed;if(typeof d.slow==='boolean')$('#slow').checked=d.slow;if(typeof d.auto==='boolean')$('#auto').checked=d.auto;}}catch(e){}
+if(document.body.classList.contains('nosay')&&S.mode==='listen')S.mode='choose';
+const save=()=>{try{localStorage.setItem('esnum',JSON.stringify({range:S.range,mode:S.mode,stats:S.stats,missed:S.missed,slow:$('#slow').checked,auto:$('#auto').checked}))}catch(e){}};
+
+let recent=[],t0=0;
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+function pick(){
+  const [a,b]=R[S.range],miss=S.missed[S.range]||[];let n;
+  const due=miss.filter(x=>!recent.includes(x));
+  if(due.length&&Math.random()<.35)return due[rnd(0,due.length-1)];
+  do{
+    if(S.range==='r1m'){const x=Math.random();n=x<.3?rnd(1,999)*1000:x<.55?rnd(1,99)*1000+rnd(1,99):x<.75?rnd(1000,99999):x<.77?1e6:rnd(a,b);}
+    else n=rnd(a,b);
+  }while(recent.includes(n)&&b-a>8);
+  return n;
+}
+function options(n){
+  const [a,b]=R[S.range],set=new Set([n]),c=[n+1,n-1,n+10,n-10,n+100,n-100,n+1000,n-1000,
+    +String(n).replace(/6/,'7'),+String(n).replace(/7/,'6'),+String(n).split('').reverse().join('')].filter(x=>x>=a&&x<=b&&x!==n);
+  c.sort(()=>Math.random()-.5);
+  for(const x of c){if(set.size>=4)break;set.add(x);}
+  while(set.size<4&&b-a>=3)set.add(rnd(a,b));
+  return [...set].sort(()=>Math.random()-.5);
+}
+
+/* ---------- UI ---------- */
+function controls(){
+  $('#ranges').innerHTML=Object.entries(R).map(([k,v])=>`<button data-r="${k}" aria-pressed="${k===S.range}">${v[2]}</button>`).join('');
+  $('#modes').innerHTML=Object.entries(M).map(([k,v])=>`<button data-m="${k}" class="${k==='listen'?'needsay':''}" aria-pressed="${k===S.mode}">${v}</button>`).join('');
+}
+$('#ranges').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;S.range=b.dataset.r;controls();save();next();});
+$('#modes').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;S.mode=b.dataset.m;controls();save();next();});
+
+function stats(){
+  const s=S.stats;$('#sOk').textContent=s.ok+' / '+s.tried;const tt=(s.times||[]);$('#sTry').textContent=tt.length?(tt.reduce((a,b)=>a+b,0)/tt.length).toFixed(1)+' s':'–';$('#sStr').textContent=s.streak;$('#sBest').textContent=s.best;
+  const m=S.missed[S.range]||[];
+  $('#miss').innerHTML=m.length?`${m.length} missed number${m.length>1?'s':''} in this range will come back: ${m.slice(0,8).map(fmt).join(', ')}${m.length>8?'…':''}. <button id="clr">Clear list</button>`:'';
+}
+$('#miss').addEventListener('click',e=>{if(e.target.id==='clr'){S.missed[S.range]=[];save();stats();}});
+$('#reset').onclick=()=>{S.stats={ok:0,tried:0,streak:0,best:0,times:[]};S.missed={};save();stats();};
+$('#slow').onchange=save;$('#auto').onchange=save;
+
+function render(){
+  const n=S.n,w=es(n),m=S.mode,num=$('#num');
+  const shown=(m==='choose'||m==='read')?fmt(n):'?';
+  num.textContent=shown;num.style.fontSize=`clamp(28px,${Math.max(3,11-shown.length*.9)}vw,${Math.max(26,74-shown.length*6)}px)`;
+  $('#ask').textContent={choose:'Which is the Spanish word for this number?',read:'Write this number in Spanish',write:'Type this number in digits',listen:'Listen, then type the number in digits'}[m];
+  $('#word').innerHTML=m==='write'?esc(w)+` <button class="say" data-say="${esc(w)}" aria-label="Hear it">${ICON}</button>`:'';
+  let a='';
+  if(m==='choose')a=`<div class="choices" id="ch">${options(n).map((x,i)=>`<button data-v="${x}"><b>${i+1}</b>${esc(es(x))}</button>`).join('')}</div>`;
+  else{
+    const read=m==='read';
+    a=(m==='listen'?`<div class="row" style="margin-bottom:10px"><button class="btn alt" data-say="${esc(w)}">${ICON.replace('<svg','<svg width="20" height="20" style="vertical-align:-4px;margin-inline-end:6px"')}Play again</button></div>`:'')+
+      `<form class="row" id="f"><input id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" ${read?'placeholder="e.g. cuarenta y siete" lang="es"':'inputmode="numeric" placeholder="e.g. 47"'} aria-label="Your answer"><button class="btn">Check</button></form>`;
+  }
+  $('#area').innerHTML=a;$('#fb').innerHTML='';
+  const ball=$('#ball');ball.classList.remove('pop');void ball.offsetWidth;ball.classList.add('pop');
+  const inp=$('#ans');if(inp&&matchMedia('(hover:hover)').matches)inp.focus({preventScroll:true});
+}
+$('#area').addEventListener('submit',e=>{e.preventDefault();if(S.done)next();else check($('#ans').value);});
+$('#area').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b&&!S.done)check(b.dataset.v,b);});
+
+let tries=0;
+function check(given,btn){
+  if(S.done)return;
+  given=String(given).trim();if(!given)return;
+  const n=S.n,w=es(n),s=S.stats;let ok,note='',gw='';
+  if(S.mode==='choose'){ok=+given===n;gw=es(+given);}
+  else if(S.mode==='read'){
+    if(/^[\d\s.,]+$/.test(given)){$('#fb').innerHTML='<p style="margin:0">Write it in words, e.g. <i>cuarenta y siete</i>.</p>';return;}
+    const g=norm(given),G=strip(g).replace(/ un$/,' uno').replace(/^veintiun$/,'veintiuno'),W=strip(w);
+    ok=G===W||G.replace(/ /g,'')===W.replace(/ /g,'')||G.replace(/ y /g,'i')===W.replace(/ y /g,'i');
+    gw=g;if(ok&&g!==w)note='Right! Exact spelling: <b>'+esc(w)+'</b>.';
+  }
+  else{const v=given.replace(/[\s.,]/g,'');ok=/^\d+$/.test(v)&&+v===n;gw=/^\d+$/.test(v)?es(+v):'';}
+  tries++;
+  const list=S.missed[S.range]=(S.missed[S.range]||[]);
+  if(tries===1){s.tried++;const sec=(performance.now()-t0)/1000;s.times=(s.times||[]).concat(Math.round(Math.min(sec,60)*10)/10).slice(-20);}
+  if(!ok){
+    if(tries===1){s.streak=0;if(!list.includes(n))list.push(n);if(list.length>30)list.shift();save();stats();}
+    if(btn){btn.disabled=true;btn.classList.add('wrong');}
+    const inp=$('#ans');if(inp){inp.value='';inp.focus({preventScroll:true});}
+    const yours=gw&&S.mode!=='read'?` You chose ${S.mode==='choose'?esc(gw)+' = '+fmt(+given):esc(given)+' = '+esc(gw)}.`:'';
+    $('#fb').innerHTML=`<h3 class="n">Not quite — try again</h3><p style="margin:0 0 12px;color:var(--soft)">Think it through.${yours}</p><button class="btn alt" id="show">Show answer</button>`;
+    $('#show').onclick=()=>finish(false,'');$('#fb').scrollIntoView({block:'nearest'});
+    return;
+  }
+  if(tries===1){s.ok++;s.streak++;s.best=Math.max(s.best,s.streak);const i=list.indexOf(n);if(i>=0)list.splice(i,1);}
+  save();stats();finish(true,note);
+}
+function finish(ok,note){
+  const n=S.n,w=es(n),s=S.stats,first=tries<=1;S.done=true;
+  if(S.mode==='choose')for(const b of document.querySelectorAll('#ch button')){b.disabled=true;if(+b.dataset.v===n)b.classList.add('right');}
+  const inp=$('#ans');if(inp){inp.readOnly=true;if(!ok)inp.value='';}
+  const t=tips(n);
+  const head=ok?(first?(s.streak>=5&&s.streak%5===0?'¡Muy bien! '+s.streak+' in a row':'¡Correcto!'):'¡Eso es! You fixed it'):'Here it is';
+  $('#fb').innerHTML=`<h3 class="${ok?'y':'n'}">${head}</h3>
+    ${note?`<p style="margin:0">${note}</p>`:''}
+    <div class="row" style="font-size:20px;font-weight:700;margin-top:4px"><span>${fmt(n)} = ${esc(w)}</span><button class="say" data-say="${esc(w)}" aria-label="Hear it">${ICON}</button></div>
+    ${t.length?`<ul>${t.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+    <button class="btn" id="nx" style="margin-top:${t.length?0:12}px">Next number</button>`;
+  $('#nx').onclick=next;$('#nx').focus({preventScroll:true});$('#fb').scrollIntoView({block:'nearest'});
+  if($('#auto').checked)say(w);
+}
+
+function next(){tries=0;S.n=pick();recent=[S.n,...recent].slice(0,4);S.done=false;render();t0=performance.now();if(S.mode==='listen')say(es(S.n));}
+
+document.addEventListener('keydown',e=>{
+  if(e.target.closest&&e.target.closest('.conv'))return;
+  if(S.mode==='choose'&&!S.done&&/^[1-4]$/.test(e.key)){const b=document.querySelectorAll('#ch button')[+e.key-1];if(b&&!b.disabled)check(b.dataset.v,b);}
+});
+
+/* ---------- guide ---------- */
+const L=[
+  ['0–15','Each has its own word. These are the ones to learn by heart.',[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]],
+  ['16–29','Written as one word: dieci‑ (ten and…) and veinti‑ (twenty and…). Note the accents on 16, 22, 23 and 26.',[16,17,18,19,20,21,22,23,26]],
+  ['30–99','Tens, then “y”, then the unit, as separate words. Don’t mix up sesenta (60) and setenta (70).',[30,40,50,60,70,80,90,47,99]],
+  ['100–999','Exactly 100 is cien; above it, ciento. Hundreds agree with the noun (doscientas casas). Watch 500, 700 and 900.',[100,101,115,200,500,700,900,365]],
+  ['Thousands','Just mil for 1,000, never “un mil”. Mil never becomes plural. Uno shortens to un before mil.',[1000,1001,2000,2026,10000,21000,100000]],
+  ['Millions','Un millón, then millones. Add “de” before a noun: un millón de euros.',[1000000,2000000,3500000]],
+];
+$('#rules').innerHTML=L.map(([h,p,ns])=>`<div class="rule"><h3>${h}</h3><div><p>${esc(p)}</p><div class="chips">${ns.map(n=>`<button class="chip" data-say="${esc(es(n))}"><b>${fmt(n)}</b><span>${esc(es(n))}</span></button>`).join('')}</div></div></div>`).join('');
+
+/* ---------- converter ---------- */
+$('#csay').innerHTML=ICON;
+function conv(){const v=$('#cin').value.replace(/[\s.,]/g,'');const o=$('#cout');
+  if(!/^\d+$/.test(v)){o.textContent=v?'Type digits only':'';$('#csay').dataset.say='';return;}
+  const n=+v;if(n>999999999){o.textContent='That’s a bit big — try up to 999,999,999';$('#csay').dataset.say='';return;}
+  const w=es(n);o.textContent=w;$('#csay').dataset.say=w;}
+$('#cin').addEventListener('input',conv);conv();
+
+/* ---------- install as app ---------- */
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let dismissed=false;try{dismissed=localStorage.getItem('esnumInst')==='no'}catch(e){}
+const inst=$('#inst'),closeInst=()=>{inst.hidden=true;try{localStorage.setItem('esnumInst','no')}catch(e){}};
+$('#instX').onclick=closeInst;
+let deferred=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;if(standalone||dismissed)return;$('#instTxt').textContent='Install this game as an app on your phone.';$('#instGo').hidden=false;inst.hidden=false;});
+$('#instGo').onclick=async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;inst.hidden=true;};
+if(!standalone&&!dismissed&&/iPhone|iPad|iPod/.test(navigator.userAgent)){$('#instTxt').innerHTML='To install: tap <b>Share</b>, then <b>Add to Home Screen</b>.';inst.hidden=false;}
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+/* ---------- start ---------- */
+const start=d=>{if(d&&d.stats)S.stats=d.stats;controls();stats();next();};
+window.claude?.hot?.snapshot?.(()=>({stats:S.stats}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
