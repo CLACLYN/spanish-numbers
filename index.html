@@ -247,7 +247,7 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 6px}
 <div class="week"><div class="kk">Last 7 days</div><div class="bars" id="week"></div></div>
 <div class="acc" id="acc"></div>
 <div class="miss" id="miss"></div>
-<label class="opt needsay" style="flex-wrap:wrap">Voice <select id="voice"></select></label>
+<label class="opt needsay" style="flex-wrap:wrap">Backup voice, for numbers <select id="voice"></select></label>
 <label class="opt needsay"><input type="checkbox" id="slow"> Slow speech</label>
 <label class="opt needsay"><input type="checkbox" id="auto" checked> Say the answer after each question</label>
 <p class="note" id="voiceNote" hidden>No Spanish voice on this device, so audio may sound off. Add one in your system’s speech settings.</p>
@@ -269,6 +269,7 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 6px}
 </section>
 
 <script src="content.js"></script>
+<script src="audio/list.js"></script>
 <script>
 {
 const D=window.HABLA;
@@ -541,16 +542,38 @@ function pickVoice(){
 }
 if(nosay)document.body.classList.add('nosay');else{pickVoice();syn.onvoiceschanged=pickVoice;}
 $('#voice').onchange=e=>{voice=voices[+e.target.value]||null;try{localStorage.setItem('esnumVoice',voice?voice.voiceURI:'')}catch(_){}if(voice)say('Hola, ¿qué tal? Encantado de conocerte.');};
-function say(t){
-  if(nosay||!t)return;
+// Recorded natural voice for every phrase and sentence that has a file; the device voice covers the rest.
+const AUD=new Set(window.HABLA_AUDIO||[]);
+const enc=new TextEncoder();
+const fnv=s=>{let h=0x811c9dc5;for(const b of enc.encode(s.normalize('NFC'))){h^=b;h=Math.imul(h,0x01000193)>>>0;}return h.toString(16).padStart(8,'0');};
+const player=new Audio();player.preload='auto';
+function tts(t){
+  if(nosay)return;
   try{
     if(!voices.length)pickVoice();
     const u=new SpeechSynthesisUtterance(t);u.lang=voice?voice.lang:'es-ES';if(voice)u.voice=voice;u.rate=$('#slow').checked?.7:.9;
-    if(syn.speaking||syn.pending){syn.cancel();setTimeout(()=>syn.speak(u),60);}else syn.speak(u);
+    // speak straight away: iPhones drop speech that starts later than the tap
+    if(syn.speaking||syn.pending)syn.cancel();
+    syn.speak(u);
   }catch(e){}
 }
+function say(t){
+  if(!t)return;
+  const h=fnv(t);
+  if(AUD.has(h)){
+    try{if(syn)syn.cancel();}catch(e){}
+    player.pause();player.src='audio/'+h+'.mp3';player.playbackRate=$('#slow').checked?.75:1;
+    const p=player.play();if(p&&p.catch)p.catch(()=>tts(t));
+    return;
+  }
+  tts(t);
+}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-say]');if(b)say(b.dataset.say);});
-document.addEventListener('touchstart',()=>{},{passive:true});
+// unlock sound on the first tap (iPhone needs a sound to start inside a tap)
+let unlocked=false;
+document.addEventListener('touchend',()=>{if(unlocked)return;unlocked=true;
+  try{if(!nosay){const u=new SpeechSynthesisUtterance(' ');u.volume=0;syn.speak(u);}}catch(e){}
+},{passive:true});
 
 /* ---------- recording yourself ---------- */
 const canRec=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
@@ -664,7 +687,7 @@ function srsPick(a,topic,today,mode){
   if(due.length)id=pickOf(due.slice(0,3));
   else if(unseen.length&&(today?newToday(T)<NEWMAX:(seen.length<3||Math.random()<.6))){
     const cnt={};for(const x in pool){const t=pool[x].t.id;cnt[t]=cnt[t]||[0,0];cnt[t][1]++;if(rec(x))cnt[t][0]++;}
-    const ratio=x=>{const c=cnt[pool[x].t.id];return c[0]/c[1];};
+    const ratio=x=>{const c=cnt[pool[x].t.id];return c[0]/c[1]+(pool[x].t.lvl===2?.5:0);};
     unseen.sort((x,y)=>ratio(x)-ratio(y)||ORD[a+':'+x]-ORD[a+':'+y]);id=unseen[0];
   }
   else id=seen.length?pickOf(seen.slice(0,5)):pickOf(ids);
@@ -891,7 +914,7 @@ function controls(){
   const bar=$('#bar');
   if(S.sec==='today'){bar.innerHTML='<div class="sess"><b>Today’s mix</b><div class="meter" aria-hidden="true"><i id="meter"></i></div><span id="sessN"></span></div>';return;}
   let sel='';
-  if(S.sec==='phr'||S.sec==='wrd'){const tops=S.sec==='phr'?PT:WT,cur=S.set[S.sec];sel=`<select id="set" aria-label="Topic"><option value="all">All topics</option>${tops.map(t=>`<option value="${t.id}"${t.id===cur?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`;}
+  if(S.sec==='phr'||S.sec==='wrd'){const tops=S.sec==='phr'?PT:WT,cur=S.set[S.sec];const opt=t=>`<option value="${t.id}"${t.id===cur?' selected':''}>${esc(t.name)}</option>`,adv=tops.filter(t=>t.lvl===2);sel=`<select id="set" aria-label="Topic"><option value="all">All topics</option>${adv.length?`<optgroup label="Everyday">${tops.filter(t=>t.lvl!==2).map(opt).join('')}</optgroup><optgroup label="Advanced">${adv.map(opt).join('')}</optgroup>`:tops.map(opt).join('')}</select>`;}
   if(S.sec==='num')sel=`<select id="set" aria-label="What to practise">${Object.entries(NSETS).map(([k,v])=>`<option value="${k}"${k===S.set.num?' selected':''}>${v}</option>`).join('')}</select>`;
   const mk=modeKey();
   bar.innerHTML=`<div class="seg">${sel}${Object.entries(modesFor(mk)).map(([k,v])=>`<button type="button" data-m="${k}" class="${k==='listen'?'needsay':''}" aria-pressed="${k===S.modes[mk]}">${v}</button>`).join('')}</div>`;
@@ -1137,9 +1160,9 @@ function guide(){
     const dot=id=>{const r=S.srs[a+':'+id];return `<i class="dot${r?(r[0]>=3?' l':' s'):''}"></i>`;};
     g.innerHTML=`<div class="wrap"><h2>${a==='p'?'Phrasebook':'Word list'}</h2><p class="sub">Tap a line to hear it. Half gold means seen, full gold means learned.</p>${tops.map(t=>{
       const ids=Object.keys(pool).filter(id=>pool[id].t===t),n=ids.filter(id=>(S.srs[a+':'+id]||[0])[0]>=3).length;
-      return `<details class="tp"${t.id===sel?' open':''}><summary>${esc(t.name)}<small>${n}/${ids.length} learned</small></summary><ul class="pb">${ids.map(id=>{const x=pool[id];
+      return `<details class="tp"${t.id===sel?' open':''}><summary>${esc(t.name)}${t.lvl===2?' <span class="new">Advanced</span>':''}<small>${n}/${ids.length} learned</small></summary><ul class="pb">${ids.map(id=>{const x=pool[id];
         return a==='p'?`<li><button type="button" class="pbr" data-say="${esc(x.es)}">${dot(id)}<span><b lang="es">${esc(x.es)}</b><small>${esc(x.en)}</small></span></button></li>`
-          :`<li><button type="button" class="pbr" data-say="${esc(x.w+'. '+x.plain)}">${dot(id)}<span><b lang="es">${esc(x.w)}</b><small>${esc(x.en)} · <span lang="es">${esc(x.plain)}</span></small></span></button></li>`;}).join('')}</ul></details>`;}).join('')}</div>`;
+          :`<li><button type="button" class="pbr" data-say="${esc(x.plain)}">${dot(id)}<span><b lang="es">${esc(x.w)}</b><small>${esc(x.en)} · <span lang="es">${esc(x.plain)}</span></small></span></button></li>`;}).join('')}</ul></details>`;}).join('')}</div>`;
   }
 }
 
@@ -1164,7 +1187,11 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
 
 /* ---------- start ---------- */
 load();fixModes();controls();guide();stats();next();
-window.__habla={S,build,genG,genN,nItem,srsPick,PH,WD,conj,get Q(){return Q;}};
+window.__habla={texts:()=>{const out=new Set();for(const id in PH)out.add(PH[id].es);for(const id in WD)out.add(WD[id].plain);D.serestar.forEach((x,i)=>out.add(bG({a:'g',md:'se',i,k:''}).say));
+  D.pres.forEach((F,v)=>SUBJ.forEach((ss,p)=>ss.forEach((sj,s)=>{for(const d of [0,1])out.add(bG({a:'g',md:'pres',v,p,s,d,k:''}).say);})));
+  D.past.forEach((F,v)=>SUBJ.forEach((ss,p)=>ss.forEach((sj,s)=>{for(const d of [0,1])out.add(bG({a:'g',md:'past',v,p,s,d,k:''}).say);})));
+  D.gus.who.forEach((w,e)=>D.gus.th.forEach((th,t)=>{for(const [v,n] of [[0,0],[0,1],[1,0]])out.add(bG({a:'g',md:'gus',e,t,v,n,kd:0,k:''}).say);}));
+  return [...out];},fnv,S,build,genG,genN,nItem,srsPick,PH,WD,conj,get Q(){return Q;}};
 }
 </script>
 </body>
