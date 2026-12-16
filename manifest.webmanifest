@@ -1,7 +1,7 @@
 {
-  "name": "Spanish numbers",
-  "short_name": "Números",
-  "description": "Practise numbers in Spanish, from cero to un millón.",
+  "name": "Habla: Spanish practice",
+  "short_name": "Habla",
+  "description": "A short daily mix of Spanish phrases, words in context, grammar and numbers.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
