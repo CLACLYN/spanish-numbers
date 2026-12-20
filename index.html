@@ -270,6 +270,10 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 6px}
 .pw .say{background:rgba(255,255,255,.15);border-color:transparent;color:#fff}
 .pt{list-style:none;margin:6px 0 10px;padding:0;font-size:16px;line-height:1.35;color:#dbeefa}
 .pt li.m{font-size:19px;font-weight:600;color:#fff}
+.pex{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.18);line-height:1.35}
+.pex p{margin:0;font-size:15px;color:#fff}.pex .hl{color:#ffd54a;font-weight:700;background:none}
+.pex .pexen{margin-top:4px;font-size:14px;color:#c7e2f7}
+.pexl{display:block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#9cc7ea;margin-bottom:4px}
 .pretry{margin-left:6px;padding:4px 12px;border-radius:999px;border:1px solid #9cc7ea;background:transparent;color:#fff;font:inherit;font-weight:600;cursor:pointer}
 .pa,.pa2{display:flex;gap:6px}
 .pa button,.pa2 button{font:inherit;flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border:0;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;cursor:pointer;font-size:15px;padding:4px 8px}
@@ -1676,6 +1680,14 @@ wv.addEventListener('submit',e=>{
 
 /* translation bubble */
 const P={w:'',li:-1,res:null,el:null,t:0};
+// example sentences from the videos, loaded the first time a word is opened
+let EX=null,exP=null;
+const loadEx=()=>exP||(exP=fetch('watch/ex.json').then(r=>r.ok?r.json():{s:[],w:{}}).then(d=>{EX=d;if(P.w&&!$('#pop').hidden)drawPop();}).catch(()=>{EX={s:[],w:{}};}));
+function exFor(w,cur){
+  if(!EX)return null;const ids=EX.w[w]||[];
+  for(const i of ids){const x=EX.s[i];if(x&&x[0]!==cur)return x;}
+  return null;
+}
 function openPop(w,li,el){
   if(!w)return;
   if($('#pop').hidden){let st=-1;try{const p0=pl();if(p0)st=p0.getPlayerState();}catch(e){}P.resume=st===1||st===3;}
@@ -1683,6 +1695,7 @@ function openPop(w,li,el){
   document.querySelectorAll('.tk.on').forEach(x=>x.classList.remove('on'));if(el&&el.classList.contains('tk'))el.classList.add('on');
   let t=0;const p=pl();try{if(p)t=p.getCurrentTime();}catch(e){}
   Object.assign(P,{w,li,res:vRes(w)||(DICT[w]&&(DICT[w].m||(DICT[w].a&&DICT[w].a.length))?DICT[w]:null),el,t});
+  loadEx();
   $('#pop').hidden=false;drawPop();
   if(!P.res)lookup(w).then(r=>{if(P.w===w){P.res=r;drawPop();}}).catch(()=>{if(P.w===w){P.res=DICT[w]&&DICT[w].m?DICT[w]:{m:'',a:[],err:1};drawPop();}});
 }
@@ -1693,8 +1706,10 @@ function drawPop(){
   let list=[];if(r){if(r.m)list.push(r.m);for(const [,ts] of r.a)for(const x of ts)list.push(x);}
   list=uniq(list).slice(0,4);
   const ls=l?!!S.saved['s:'+fnv(l[2])]:false;
+  const ex=exFor(w,l?l[2]:null);
   $('#pop').innerHTML=`<div class="pw"><b lang="es">${esc(w)}</b>${sayBtn(w)}</div>
     ${r?(list.length?`<ul class="pt">${list.map((x,i)=>`<li${i?'':' class="m"'}>${esc(x)}</li>`).join('')}</ul>`:(r.err?(l&&l[3]?'<p class="pt soft">Whole line: '+esc(l[3])+'</p>':'')+'<p class="pt soft">Couldn’t reach the translator. <button type="button" id="pretry" class="pretry">Retry</button></p>':'<p class="pt soft">No translation found.</p>')):'<p class="pt soft">Translating…</p>'+(l&&l[3]?'<p class="pt soft">Whole line: '+esc(l[3])+'</p>':'')}
+    ${ex?`<div class="pex"><span class="pexl">Example</span><p lang="es">${hlTok(ex[0],w,false).h}</p><p class="pexen">${esc(ex[1])}</p></div>`:''}
     <div class="pa"><button type="button" class="pk${kn?' on':''}" id="pk" aria-pressed="${kn}">${CHK}<span>${kn?'Known':'I know it'}</span></button><button type="button" class="ps${sv?' on':''}" id="psv" aria-pressed="${sv}"${!r?' disabled':''}>${STAR}<span>${sv?'Saved':'Save'}</span></button></div>
     ${l?`<div class="pa2"><button type="button" id="pss" class="${ls?'on':''}">${STAR}${ls?'Sentence saved':'Save sentence'}</button>${l[0]!=null?`<button type="button" id="prep">${REP}Replay line</button>`:''}</div>`:''}`;
   placePop();
