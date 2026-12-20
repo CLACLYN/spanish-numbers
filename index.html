@@ -1347,6 +1347,8 @@ const tokH=(s,li)=>s.split(/(\s+)/).map(t=>{if(!t||/^\s+$/.test(t))return t;cons
 function hlTok(s,key,gap){let hit=null;const h=s.split(/(\s+)/).map(t=>{if(hit===null&&t&&!/^\s+$/.test(t)&&wkey(t)===key){const m=t.match(/^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/u);hit=m[2];return esc(m[1])+(gap?'<span class="blank"></span>':`<b class="hl">${esc(m[2])}</b>`)+esc(m[3]);}return esc(t);}).join('');return{h,hit};}
 
 /* translation: Google's public endpoint, cached on the device */
+let VDICT=null;const vdictP=fetch('watch/dict.json').then(r=>r.ok?r.json():{}).then(d=>VDICT=d).catch(()=>VDICT={});
+const vRes=w=>{const g=VDICT&&VDICT[w];if(!g)return null;const ps=g.split(/,\s*/);return{m:ps[0],a:ps.length>1?[['',ps.slice(1)]]:[],v:1};};
 let DICT={};try{DICT=JSON.parse(localStorage.getItem('hablaDict')||'{}')||{}}catch(e){}
 const GT='https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&tl=en';
 // fetch JSON with a time limit, so one hanging service can't block the popup
@@ -1390,6 +1392,8 @@ const okRes=r=>{if(r&&(r.m||(r.a&&r.a.length)))return r;throw new Error('empty')
 const firstOk=ps=>new Promise((res,rej)=>{let n=ps.length;ps.forEach(p=>p.then(okRes).then(res,()=>{if(--n===0)rej(new Error('none'));}));});
 const INFLIGHT={};
 async function lookup(w){
+  if(!VDICT)await vdictP;
+  const b=vRes(w);if(b)return b;
   if(DICT[w]&&(DICT[w].m||(DICT[w].a&&DICT[w].a.length)))return DICT[w];
   if(INFLIGHT[w])return INFLIGHT[w];
   return INFLIGHT[w]=(async()=>{
@@ -1406,7 +1410,7 @@ const PREQ=[];let preRun=0;
 function prefetchLines(i){
   for(let j=Math.max(0,i);j<Math.min(W.lines.length,i+4);j++){
     const l=W.lines[j];if(!l)continue;
-    for(const t of String(l[2]).split(/\s+/)){const k=wkey(t);if(k&&/\p{L}/u.test(k)&&!DICT[k]&&!PREQ.includes(k)&&!(S.known&&S.known[k]))PREQ.push(k);}
+    for(const t of String(l[2]).split(/\s+/)){const k=wkey(t);if(k&&/\p{L}/u.test(k)&&!DICT[k]&&!(VDICT&&VDICT[k])&&!PREQ.includes(k)&&!(S.known&&S.known[k]))PREQ.push(k);}
   }
   if(PREQ.length>40)PREQ.splice(0,PREQ.length-40);
   while(preRun<2&&PREQ.length){preRun++;const k=PREQ.shift();
@@ -1450,7 +1454,7 @@ function ytApi(){
 }
 const pl=()=>W.player&&W.player.getPlayerState?W.player:null;
 function stopWatch(){clearInterval(W.timer);W.timer=0;try{if(W.player&&W.player.destroy)W.player.destroy();}catch(e){}W.player=null;}
-function pauseWatch(){const p=pl();try{if(p&&p.getPlayerState()===1)p.pauseVideo();}catch(e){}}
+function pauseWatch(){const p=pl();try{const st=p&&p.getPlayerState();if(st===1||st===3)p.pauseVideo();}catch(e){}}
 async function makePlayer(id){
   try{await ytApi();}catch(e){}
   if(W.id!==id||!$('#ytp'))return;
@@ -1574,11 +1578,11 @@ function layout(){
   const v=S.sec==='watch'&&S.modes.watch==='vid';
   $('#card').hidden=v;$('#watch').hidden=!v;
   document.querySelector('.game').classList.toggle('wide',v&&!!W.id);
-  if(!v){pauseWatch();closePop();return;}
+  if(!v){pauseWatch();closePop(false);return;}
   if(!$('#watch').innerHTML)renderWatch();
 }
 async function openVideo(id){
-  stopWatch();closePop();
+  stopWatch();closePop(false);
   Object.assign(W,{id,lines:[],cur:-1,stopAt:null,lib:!!VBY[id],timed:false,tab:'subs',ccOff:0});
   const v=VBY[id]||(S.myv||[]).find(x=>x.id===id)||{id,t:'',ch:''};
   W.title=v.t||'YouTube video';
@@ -1652,7 +1656,7 @@ wv.addEventListener('click',e=>{
   const dl=t.closest('[data-del]');if(dl){const k=dl.dataset.del;delete S.saved[k];delete S.srs['y:'+k];save();controls();stats();if(k.startsWith('w:'))refreshWord(k.slice(2));drawTx();return;}
   const b=t.closest('button[id]');if(!b)return;
   const p=pl();
-  ({vback:()=>{stopWatch();closePop();W.id=null;renderWatch();window.scrollTo(0,0);},
+  ({vback:()=>{stopWatch();closePop(false);W.id=null;renderWatch();window.scrollTo(0,0);},
     vpaste:async()=>{try{const x=await navigator.clipboard.readText();$('#vurl').value=x;if(ytId(x))goUrl(x);}catch(err){$('#vmsg').textContent='Couldn’t read the clipboard. Long-press the box and choose Paste.';}},
     vplay:()=>{if(!p)return;try{if(p.getPlayerState()===1)p.pauseVideo();else p.playVideo();}catch(err){}},
     vrep:()=>seekLine(Math.max(0,W.cur),true),
@@ -1674,14 +1678,16 @@ wv.addEventListener('submit',e=>{
 const P={w:'',li:-1,res:null,el:null,t:0};
 function openPop(w,li,el){
   if(!w)return;
+  if($('#pop').hidden){let st=-1;try{const p0=pl();if(p0)st=p0.getPlayerState();}catch(e){}P.resume=st===1||st===3;}
   pauseWatch();
   document.querySelectorAll('.tk.on').forEach(x=>x.classList.remove('on'));if(el&&el.classList.contains('tk'))el.classList.add('on');
   let t=0;const p=pl();try{if(p)t=p.getCurrentTime();}catch(e){}
-  Object.assign(P,{w,li,res:DICT[w]&&DICT[w].a&&DICT[w].a.length?DICT[w]:null,el,t});
+  Object.assign(P,{w,li,res:vRes(w)||(DICT[w]&&(DICT[w].m||(DICT[w].a&&DICT[w].a.length))?DICT[w]:null),el,t});
   $('#pop').hidden=false;drawPop();
   if(!P.res)lookup(w).then(r=>{if(P.w===w){P.res=r;drawPop();}}).catch(()=>{if(P.w===w){P.res=DICT[w]&&DICT[w].m?DICT[w]:{m:'',a:[],err:1};drawPop();}});
 }
-function closePop(){const p=$('#pop');if(p)p.hidden=true;document.querySelectorAll('.tk.on').forEach(x=>x.classList.remove('on'));P.w='';}
+function closePop(resume){const p=$('#pop');const open=p&&!p.hidden;if(p)p.hidden=true;document.querySelectorAll('.tk.on').forEach(x=>x.classList.remove('on'));P.w='';
+  const go=open&&resume!==false&&P.resume;P.resume=false;if(go){const v=pl();try{if(v)v.playVideo();}catch(e){}}}
 function drawPop(){
   const w=P.w,r=P.res,l=W.lines[P.li],sv=!!S.saved['w:'+w],kn=!!S.known[w];
   let list=[];if(r){if(r.m)list.push(r.m);for(const [,ts] of r.a)for(const x of ts)list.push(x);}
@@ -1706,10 +1712,10 @@ $('#pop').addEventListener('click',e=>{
   if(b.id==='pk'){toggleKnown(P.w);drawPop();}
   if(b.id==='psv'){toggleSaveWord(P.w,P.li,P.res);drawPop();}
   if(b.id==='pss'){toggleSaveLine(P.li);drawPop();}
-  if(b.id==='prep'){const i=P.li;closePop();seekLine(i,true);}
+  if(b.id==='prep'){const i=P.li;closePop(false);seekLine(i,true);}
   if(b.id==='pretry'){const w=P.w;P.res=null;drawPop();lookup(w).then(r=>{if(P.w===w){P.res=r;drawPop();}}).catch(()=>{if(P.w===w){P.res={m:'',a:[],err:1};drawPop();}});}
 });
-document.addEventListener('pointerdown',e=>{const p=$('#pop');if(p.hidden)return;if(e.target.closest('#pop')||e.target.closest('.tk'))return;closePop();},true);
+document.addEventListener('pointerdown',e=>{const p=$('#pop');if(p.hidden)return;if(e.target.closest('#pop')||e.target.closest('.tk'))return;closePop(!e.target.closest('button,a,input,iframe,[role=tab]'));},true);
 addEventListener('resize',()=>placePop());
 addEventListener('scroll',()=>{if(!$('#pop').classList.contains('dock'))closePop();},{passive:true});
 document.addEventListener('keydown',e=>{
