@@ -1352,7 +1352,7 @@ const GT='https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&t
 // fetch JSON with a time limit, so one hanging service can't block the popup
 async function getJ(url,opt,ms){
   const c=typeof AbortController!=='undefined'?new AbortController():null;
-  const t=setTimeout(()=>c&&c.abort(),ms||6000);
+  const t=setTimeout(()=>c&&c.abort(),ms||4000);
   try{const r=await fetch(url,Object.assign({cache:'no-store'},opt||{},c?{signal:c.signal}:{}));if(!r.ok)throw new Error('http '+r.status);return await r.json();}
   finally{clearTimeout(t);}
 }
@@ -1385,18 +1385,22 @@ const TRS=[
     const alt=uniq((d.matches||[]).map(x=>String(x.translation||'').trim()).filter(x=>x&&x.toLowerCase()!==m.toLowerCase()&&x.length<40)).slice(0,4);
     return{m,a:alt.length?[['',alt]]:[]};}),
 ];
-let trOk=0; // remember which service worked last and try it first
+// ask the two main sources at the same time, take the first good answer; backups only if both fail
+const okRes=r=>{if(r&&(r.m||(r.a&&r.a.length)))return r;throw new Error('empty');};
+const firstOk=ps=>new Promise((res,rej)=>{let n=ps.length;ps.forEach(p=>p.then(okRes).then(res,()=>{if(--n===0)rej(new Error('none'));}));});
+const INFLIGHT={};
 async function lookup(w){
   if(DICT[w]&&(DICT[w].m||(DICT[w].a&&DICT[w].a.length)))return DICT[w];
-  let res=null;
-  const order=[trOk,...TRS.keys()].filter((v,i,a)=>a.indexOf(v)===i);
-  for(const i of order){
-    try{const r=await TRS[i](w);if(r&&(r.m||(r.a&&r.a.length))){res=r;trOk=i;break;}}catch(e){}
-  }
-  if(!res)throw new Error('no translator');
-  DICT[w]=res;const ks=Object.keys(DICT);if(ks.length>1500)delete DICT[ks[0]];
-  try{localStorage.setItem('hablaDict',JSON.stringify(DICT))}catch(e){}
-  return res;
+  if(INFLIGHT[w])return INFLIGHT[w];
+  return INFLIGHT[w]=(async()=>{
+    let res=null;
+    try{res=await firstOk([TRS[0](w),TRS[1](w)]);}catch(e){}
+    if(!res)for(const f of TRS.slice(2)){try{res=okRes(await f(w));break;}catch(e){}}
+    if(!res)throw new Error('no translator');
+    DICT[w]=res;const ks=Object.keys(DICT);if(ks.length>1500)delete DICT[ks[0]];
+    try{localStorage.setItem('hablaDict',JSON.stringify(DICT))}catch(e){}
+    return res;
+  })().finally(()=>{delete INFLIGHT[w];});
 }
 async function trLines(lines){
   const out=[];let i=0;
