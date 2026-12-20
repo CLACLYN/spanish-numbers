@@ -1357,19 +1357,33 @@ async function getJ(url,opt,ms){
   finally{clearTimeout(t);}
 }
 const gRes=d=>({m:(d[0]||[]).map(x=>x[0]||'').join('').trim(),a:(d[1]||[]).map(x=>[x[0],(x[1]||[]).slice(0,5)]).slice(0,3)});
+// Wiktionary: free, no daily limit, allows browser requests
+const WK='https://en.wiktionary.org/api/rest_v1/page/definition/';
+const wkTxt=h=>{const d=document.createElement('div');d.innerHTML=h;d.querySelectorAll('ul,ol,dl,.usage-label-sense').forEach(x=>x.remove());return d.textContent.replace(/\s+/g,' ').trim();};
+async function wikt(w,deep){
+  const d=await getJ(WK+encodeURIComponent(w)+'?redirect=true',{headers:{'Accept':'application/json'}});
+  const es=(d&&d.es||[]).slice().sort((x,y)=>(y.definitions||[]).length-(x.definitions||[]).length);
+  const defs=[];for(const e of es)for(const x of e.definitions||[]){const t=wkTxt(x.definition||'');if(t)defs.push(t);}
+  if(!defs.length)throw new Error('wk');
+  // an inflected form ("past participle of intentar"): also give the base word's meaning
+  const f=defs[0].match(/\bof\s+([\p{L}]+)\s*$/u);
+  if(f&&!deep&&defs[0].length<80){try{const r=await wikt(f[1].toLowerCase(),1);return{m:r.m,a:[[defs[0],r.a.length?r.a[0][1]:[]]]};}catch(e){}}
+  const parts=uniq(defs.flatMap(t=>t.split(/[;,]\s*/)).map(t=>t.replace(/\([^)]*\)/g,'').trim()).filter(t=>t&&t.length<40));
+  if(!parts.length)return{m:defs[0].slice(0,60),a:[]};
+  return{m:parts[0],a:parts.length>1?[['',parts.slice(1,6)]]:[]};
+}
 // several free translators, tried in order until one answers
 const TRS=[
   w=>getJ(GT+'&dt=t&dt=bd&q='+encodeURIComponent(w)).then(gRes),
+  w=>wikt(w),
   w=>getJ(GT+'&dt=t',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'q='+encodeURIComponent(w)}).then(gRes),
   w=>getJ('https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=es&tl=en&q='+encodeURIComponent(w)).then(d=>{
     const x=Array.isArray(d)?d[0]:(d&&d.sentences?d.sentences.map(s=>s.trans||'').join(''):'');return{m:String(Array.isArray(x)?x[0]:x||'').trim(),a:[]};}),
   w=>getJ('https://api.mymemory.translated.net/get?langpair=es%7Cen&q='+encodeURIComponent(w)).then(d=>{
     const m=String((d.responseData&&d.responseData.translatedText)||'').trim();
-    if(!m||/MYMEMORY WARNING|INVALID|QUERY LENGTH/i.test(m))throw new Error('mm');
+    if(!m||d.responseStatus==429||/MYMEMORY WARNING|INVALID|QUERY LENGTH/i.test(m))throw new Error('mm');
     const alt=uniq((d.matches||[]).map(x=>String(x.translation||'').trim()).filter(x=>x&&x.toLowerCase()!==m.toLowerCase()&&x.length<40)).slice(0,4);
     return{m,a:alt.length?[['',alt]]:[]};}),
-  w=>getJ('https://lingva.ml/api/v1/es/en/'+encodeURIComponent(w)).then(d=>({m:String(d.translation||'').trim(),a:[]})),
-  w=>getJ('https://lingva.lunar.icu/api/v1/es/en/'+encodeURIComponent(w)).then(d=>({m:String(d.translation||'').trim(),a:[]})),
 ];
 let trOk=0; // remember which service worked last and try it first
 async function lookup(w){
@@ -1658,7 +1672,7 @@ function drawPop(){
   list=uniq(list).slice(0,4);
   const ls=l?!!S.saved['s:'+fnv(l[2])]:false;
   $('#pop').innerHTML=`<div class="pw"><b lang="es">${esc(w)}</b>${sayBtn(w)}</div>
-    ${r?(list.length?`<ul class="pt">${list.map((x,i)=>`<li${i?'':' class="m"'}>${esc(x)}</li>`).join('')}</ul>`:(r.err?'<p class="pt soft">Couldn’t reach the translator. <button type="button" id="pretry" class="pretry">Retry</button></p>':'<p class="pt soft">No translation found.</p>')):'<p class="pt soft">Translating…</p>'}
+    ${r?(list.length?`<ul class="pt">${list.map((x,i)=>`<li${i?'':' class="m"'}>${esc(x)}</li>`).join('')}</ul>`:(r.err?(l&&l[3]?'<p class="pt soft">Whole line: '+esc(l[3])+'</p>':'')+'<p class="pt soft">Couldn’t reach the translator. <button type="button" id="pretry" class="pretry">Retry</button></p>':'<p class="pt soft">No translation found.</p>')):'<p class="pt soft">Translating…</p>'}
     <div class="pa"><button type="button" class="pk${kn?' on':''}" id="pk" aria-pressed="${kn}">${CHK}<span>${kn?'Known':'I know it'}</span></button><button type="button" class="ps${sv?' on':''}" id="psv" aria-pressed="${sv}"${!r?' disabled':''}>${STAR}<span>${sv?'Saved':'Save'}</span></button></div>
     ${l?`<div class="pa2"><button type="button" id="pss" class="${ls?'on':''}">${STAR}${ls?'Sentence saved':'Save sentence'}</button>${l[0]!=null?`<button type="button" id="prep">${REP}Replay line</button>`:''}</div>`:''}`;
   placePop();
