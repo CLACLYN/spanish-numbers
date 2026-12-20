@@ -270,9 +270,9 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 6px}
 .pw .say{background:rgba(255,255,255,.15);border-color:transparent;color:#fff}
 .pt{list-style:none;margin:6px 0 10px;padding:0;font-size:16px;line-height:1.35;color:#dbeefa}
 .pt li.m{font-size:19px;font-weight:600;color:#fff}
-.pex{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.18);line-height:1.35}
-.pex p{margin:0;font-size:15px;color:#fff}.pex .hl{color:#ffd54a;font-weight:700;background:none}
-.pex .pexen{margin-top:4px;font-size:14px;color:#c7e2f7}
+.pex{margin:-2px 0 12px;padding:8px 12px;border-left:3px solid #ffd54a;border-radius:4px;background:rgba(0,0,0,.15);line-height:1.35}
+.pex p{margin:0;font-size:16px;color:#fff;font-style:italic}.pex .hl{font-style:normal}.pex .hl{color:#ffd54a;font-weight:700;background:none}
+.pex .pexen{margin-top:3px;font-size:12.5px;color:#a9cdea;font-style:normal}
 .pexl{display:block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#9cc7ea;margin-bottom:4px}
 .pretry{margin-left:6px;padding:4px 12px;border-radius:999px;border:1px solid #9cc7ea;background:transparent;color:#fff;font:inherit;font-weight:600;cursor:pointer}
 .pa,.pa2{display:flex;gap:6px}
@@ -1709,7 +1709,7 @@ function drawPop(){
   const ex=exFor(w,l?l[2]:null);
   $('#pop').innerHTML=`<div class="pw"><b lang="es">${esc(w)}</b>${sayBtn(w)}</div>
     ${r?(list.length?`<ul class="pt">${list.map((x,i)=>`<li${i?'':' class="m"'}>${esc(x)}</li>`).join('')}</ul>`:(r.err?(l&&l[3]?'<p class="pt soft">Whole line: '+esc(l[3])+'</p>':'')+'<p class="pt soft">Couldn’t reach the translator. <button type="button" id="pretry" class="pretry">Retry</button></p>':'<p class="pt soft">No translation found.</p>')):'<p class="pt soft">Translating…</p>'+(l&&l[3]?'<p class="pt soft">Whole line: '+esc(l[3])+'</p>':'')}
-    ${ex?`<div class="pex"><span class="pexl">Example</span><p lang="es">${hlTok(ex[0],w,false).h}</p><p class="pexen">${esc(ex[1])}</p></div>`:''}
+    ${ex?`<div class="pex"><p lang="es">“${hlTok(ex[0],w,false).h}”</p><p class="pexen">(${esc(ex[1])})</p></div>`:''}
     <div class="pa"><button type="button" class="pk${kn?' on':''}" id="pk" aria-pressed="${kn}">${CHK}<span>${kn?'Known':'I know it'}</span></button><button type="button" class="ps${sv?' on':''}" id="psv" aria-pressed="${sv}"${!r?' disabled':''}>${STAR}<span>${sv?'Saved':'Save'}</span></button></div>
     ${l?`<div class="pa2"><button type="button" id="pss" class="${ls?'on':''}">${STAR}${ls?'Sentence saved':'Save sentence'}</button>${l[0]!=null?`<button type="button" id="prep">${REP}Replay line</button>`:''}</div>`:''}`;
   placePop();
