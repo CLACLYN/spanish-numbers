@@ -270,6 +270,7 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 6px}
 .pw .say{background:rgba(255,255,255,.15);border-color:transparent;color:#fff}
 .pt{list-style:none;margin:6px 0 10px;padding:0;font-size:16px;line-height:1.35;color:#dbeefa}
 .pt li.m{font-size:19px;font-weight:600;color:#fff}
+.pretry{margin-left:6px;padding:4px 12px;border-radius:999px;border:1px solid #9cc7ea;background:transparent;color:#fff;font:inherit;font-weight:600;cursor:pointer}
 .pa,.pa2{display:flex;gap:6px}
 .pa button,.pa2 button{font:inherit;flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border:0;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;cursor:pointer;font-size:15px;padding:4px 8px}
 .pa svg,.pa2 svg{width:18px;height:18px}
@@ -1348,12 +1349,37 @@ function hlTok(s,key,gap){let hit=null;const h=s.split(/(\s+)/).map(t=>{if(hit==
 /* translation: Google's public endpoint, cached on the device */
 let DICT={};try{DICT=JSON.parse(localStorage.getItem('hablaDict')||'{}')||{}}catch(e){}
 const GT='https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&tl=en';
+// fetch JSON with a time limit, so one hanging service can't block the popup
+async function getJ(url,opt,ms){
+  const c=typeof AbortController!=='undefined'?new AbortController():null;
+  const t=setTimeout(()=>c&&c.abort(),ms||6000);
+  try{const r=await fetch(url,Object.assign({cache:'no-store'},opt||{},c?{signal:c.signal}:{}));if(!r.ok)throw new Error('http '+r.status);return await r.json();}
+  finally{clearTimeout(t);}
+}
+const gRes=d=>({m:(d[0]||[]).map(x=>x[0]||'').join('').trim(),a:(d[1]||[]).map(x=>[x[0],(x[1]||[]).slice(0,5)]).slice(0,3)});
+// several free translators, tried in order until one answers
+const TRS=[
+  w=>getJ(GT+'&dt=t&dt=bd&q='+encodeURIComponent(w)).then(gRes),
+  w=>getJ(GT+'&dt=t',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'q='+encodeURIComponent(w)}).then(gRes),
+  w=>getJ('https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=es&tl=en&q='+encodeURIComponent(w)).then(d=>{
+    const x=Array.isArray(d)?d[0]:(d&&d.sentences?d.sentences.map(s=>s.trans||'').join(''):'');return{m:String(Array.isArray(x)?x[0]:x||'').trim(),a:[]};}),
+  w=>getJ('https://api.mymemory.translated.net/get?langpair=es%7Cen&q='+encodeURIComponent(w)).then(d=>{
+    const m=String((d.responseData&&d.responseData.translatedText)||'').trim();
+    if(!m||/MYMEMORY WARNING|INVALID|QUERY LENGTH/i.test(m))throw new Error('mm');
+    const alt=uniq((d.matches||[]).map(x=>String(x.translation||'').trim()).filter(x=>x&&x.toLowerCase()!==m.toLowerCase()&&x.length<40)).slice(0,4);
+    return{m,a:alt.length?[['',alt]]:[]};}),
+  w=>getJ('https://lingva.ml/api/v1/es/en/'+encodeURIComponent(w)).then(d=>({m:String(d.translation||'').trim(),a:[]})),
+  w=>getJ('https://lingva.lunar.icu/api/v1/es/en/'+encodeURIComponent(w)).then(d=>({m:String(d.translation||'').trim(),a:[]})),
+];
+let trOk=0; // remember which service worked last and try it first
 async function lookup(w){
-  if(DICT[w])return DICT[w];
-  let d;
-  try{const r=await fetch(GT+'&dt=t&dt=bd&q='+encodeURIComponent(w));if(!r.ok)throw 0;d=await r.json();}
-  catch(e){const r=await fetch(GT+'&dt=t',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'q='+encodeURIComponent(w)});if(!r.ok)throw new Error('http');d=await r.json();}
-  const res={m:(d[0]||[]).map(x=>x[0]||'').join('').trim(),a:(d[1]||[]).map(x=>[x[0],(x[1]||[]).slice(0,5)]).slice(0,3)};
+  if(DICT[w]&&(DICT[w].m||(DICT[w].a&&DICT[w].a.length)))return DICT[w];
+  let res=null;
+  const order=[trOk,...TRS.keys()].filter((v,i,a)=>a.indexOf(v)===i);
+  for(const i of order){
+    try{const r=await TRS[i](w);if(r&&(r.m||(r.a&&r.a.length))){res=r;trOk=i;break;}}catch(e){}
+  }
+  if(!res)throw new Error('no translator');
   DICT[w]=res;const ks=Object.keys(DICT);if(ks.length>1500)delete DICT[ks[0]];
   try{localStorage.setItem('hablaDict',JSON.stringify(DICT))}catch(e){}
   return res;
@@ -1623,7 +1649,7 @@ function openPop(w,li,el){
   let t=0;const p=pl();try{if(p)t=p.getCurrentTime();}catch(e){}
   Object.assign(P,{w,li,res:DICT[w]&&DICT[w].a&&DICT[w].a.length?DICT[w]:null,el,t});
   $('#pop').hidden=false;drawPop();
-  if(!P.res)lookup(w).then(r=>{if(P.w===w){P.res=r;drawPop();}}).catch(()=>{if(P.w===w){P.res=DICT[w]||{m:'',a:[],err:1};drawPop();}});
+  if(!P.res)lookup(w).then(r=>{if(P.w===w){P.res=r;drawPop();}}).catch(()=>{if(P.w===w){P.res=DICT[w]&&DICT[w].m?DICT[w]:{m:'',a:[],err:1};drawPop();}});
 }
 function closePop(){const p=$('#pop');if(p)p.hidden=true;document.querySelectorAll('.tk.on').forEach(x=>x.classList.remove('on'));P.w='';}
 function drawPop(){
@@ -1632,7 +1658,7 @@ function drawPop(){
   list=uniq(list).slice(0,4);
   const ls=l?!!S.saved['s:'+fnv(l[2])]:false;
   $('#pop').innerHTML=`<div class="pw"><b lang="es">${esc(w)}</b>${sayBtn(w)}</div>
-    ${r?(list.length?`<ul class="pt">${list.map((x,i)=>`<li${i?'':' class="m"'}>${esc(x)}</li>`).join('')}</ul>`:'<p class="pt soft">Couldn’t reach the translator.</p>'):'<p class="pt soft">Translating…</p>'}
+    ${r?(list.length?`<ul class="pt">${list.map((x,i)=>`<li${i?'':' class="m"'}>${esc(x)}</li>`).join('')}</ul>`:(r.err?'<p class="pt soft">Couldn’t reach the translator. <button type="button" id="pretry" class="pretry">Retry</button></p>':'<p class="pt soft">No translation found.</p>')):'<p class="pt soft">Translating…</p>'}
     <div class="pa"><button type="button" class="pk${kn?' on':''}" id="pk" aria-pressed="${kn}">${CHK}<span>${kn?'Known':'I know it'}</span></button><button type="button" class="ps${sv?' on':''}" id="psv" aria-pressed="${sv}"${!r?' disabled':''}>${STAR}<span>${sv?'Saved':'Save'}</span></button></div>
     ${l?`<div class="pa2"><button type="button" id="pss" class="${ls?'on':''}">${STAR}${ls?'Sentence saved':'Save sentence'}</button>${l[0]!=null?`<button type="button" id="prep">${REP}Replay line</button>`:''}</div>`:''}`;
   placePop();
@@ -1651,6 +1677,7 @@ $('#pop').addEventListener('click',e=>{
   if(b.id==='psv'){toggleSaveWord(P.w,P.li,P.res);drawPop();}
   if(b.id==='pss'){toggleSaveLine(P.li);drawPop();}
   if(b.id==='prep'){const i=P.li;closePop();seekLine(i,true);}
+  if(b.id==='pretry'){const w=P.w;P.res=null;drawPop();lookup(w).then(r=>{if(P.w===w){P.res=r;drawPop();}}).catch(()=>{if(P.w===w){P.res={m:'',a:[],err:1};drawPop();}});}
 });
 document.addEventListener('pointerdown',e=>{const p=$('#pop');if(p.hidden)return;if(e.target.closest('#pop')||e.target.closest('.tk'))return;closePop();},true);
 addEventListener('resize',()=>placePop());
