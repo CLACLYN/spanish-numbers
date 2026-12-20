@@ -1395,12 +1395,23 @@ async function lookup(w){
   return INFLIGHT[w]=(async()=>{
     let res=null;
     try{res=await firstOk([TRS[0](w),TRS[1](w)]);}catch(e){}
-    if(!res)for(const f of TRS.slice(2)){try{res=okRes(await f(w));break;}catch(e){}}
+    if(!res)try{res=await firstOk(TRS.slice(2).map(f=>f(w)));}catch(e){}
     if(!res)throw new Error('no translator');
     DICT[w]=res;const ks=Object.keys(DICT);if(ks.length>1500)delete DICT[ks[0]];
     try{localStorage.setItem('hablaDict',JSON.stringify(DICT))}catch(e){}
     return res;
   })().finally(()=>{delete INFLIGHT[w];});
+}
+const PREQ=[];let preRun=0;
+function prefetchLines(i){
+  for(let j=Math.max(0,i);j<Math.min(W.lines.length,i+4);j++){
+    const l=W.lines[j];if(!l)continue;
+    for(const t of String(l[2]).split(/\s+/)){const k=wkey(t);if(k&&/\p{L}/u.test(k)&&!DICT[k]&&!PREQ.includes(k)&&!(S.known&&S.known[k]))PREQ.push(k);}
+  }
+  if(PREQ.length>40)PREQ.splice(0,PREQ.length-40);
+  while(preRun<2&&PREQ.length){preRun++;const k=PREQ.shift();
+    (DICT[k]?Promise.resolve():firstOk([TRS[0](k),TRS[1](k)]).then(r=>{DICT[k]=r;try{localStorage.setItem('hablaDict',JSON.stringify(DICT))}catch(e){}}).catch(()=>{}))
+      .finally(()=>{preRun--;prefetchLines(-1e9);});}
 }
 async function trLines(lines){
   const out=[];let i=0;
@@ -1459,6 +1470,7 @@ function tick(){
 }
 function setCur(i,auto){
   W.cur=i;
+  try{prefetchLines(i);}catch(e){}
   const list=$('#txl');
   if(list){const o=list.querySelector('li.cur');if(o)o.classList.remove('cur');const li=list.children[i];
     if(li){li.classList.add('cur');if(Date.now()-W.touched>4000)list.scrollTop=li.offsetTop-list.clientHeight/3;}}
@@ -1578,7 +1590,7 @@ async function openVideo(id){
   }
   renderWatch();window.scrollTo(0,0);
   try{
-    if(VBY[id]){const r=await fetch('watch/'+id+'.json');const d=await r.json();if(W.id!==id)return;W.lines=d.l;}
+    if(VBY[id]){const r=await fetch('watch/'+id+'.json');const d=await r.json();if(W.id!==id)return;W.lines=d.l;try{prefetchLines(0);}catch(e){}}
     else{const d=JSON.parse(localStorage.getItem('hablaTx:'+id)||'null');if(Array.isArray(d))W.lines=d;}
   }catch(e){if(W.id===id&&VBY[id])$('#now').innerHTML='<p class="hintl">Couldn’t load the subtitles. Check your connection.</p>';}
   if(W.id!==id)return;
@@ -1676,7 +1688,7 @@ function drawPop(){
   list=uniq(list).slice(0,4);
   const ls=l?!!S.saved['s:'+fnv(l[2])]:false;
   $('#pop').innerHTML=`<div class="pw"><b lang="es">${esc(w)}</b>${sayBtn(w)}</div>
-    ${r?(list.length?`<ul class="pt">${list.map((x,i)=>`<li${i?'':' class="m"'}>${esc(x)}</li>`).join('')}</ul>`:(r.err?(l&&l[3]?'<p class="pt soft">Whole line: '+esc(l[3])+'</p>':'')+'<p class="pt soft">Couldn’t reach the translator. <button type="button" id="pretry" class="pretry">Retry</button></p>':'<p class="pt soft">No translation found.</p>')):'<p class="pt soft">Translating…</p>'}
+    ${r?(list.length?`<ul class="pt">${list.map((x,i)=>`<li${i?'':' class="m"'}>${esc(x)}</li>`).join('')}</ul>`:(r.err?(l&&l[3]?'<p class="pt soft">Whole line: '+esc(l[3])+'</p>':'')+'<p class="pt soft">Couldn’t reach the translator. <button type="button" id="pretry" class="pretry">Retry</button></p>':'<p class="pt soft">No translation found.</p>')):'<p class="pt soft">Translating…</p>'+(l&&l[3]?'<p class="pt soft">Whole line: '+esc(l[3])+'</p>':'')}
     <div class="pa"><button type="button" class="pk${kn?' on':''}" id="pk" aria-pressed="${kn}">${CHK}<span>${kn?'Known':'I know it'}</span></button><button type="button" class="ps${sv?' on':''}" id="psv" aria-pressed="${sv}"${!r?' disabled':''}>${STAR}<span>${sv?'Saved':'Save'}</span></button></div>
     ${l?`<div class="pa2"><button type="button" id="pss" class="${ls?'on':''}">${STAR}${ls?'Sentence saved':'Save sentence'}</button>${l[0]!=null?`<button type="button" id="prep">${REP}Replay line</button>`:''}</div>`:''}`;
   placePop();
