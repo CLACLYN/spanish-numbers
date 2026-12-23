@@ -197,6 +197,11 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 6px}
 .vc b{font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .vc small{color:var(--soft);font-size:13px}
 .vc:hover b{color:var(--redink)}
+.vgrid.dim{opacity:.45}
+.vmore{margin:22px 0 4px;text-align:center}
+.vfeed{position:fixed;left:-9999px;top:0;width:200px;height:200px}
+.vnew:disabled{opacity:.55}
+#vfresh{scroll-margin-top:12px}
 .btn.sm{min-height:44px;padding:6px 14px;flex:none}
 .btn:disabled{opacity:.5;cursor:default}
 .vtop{display:flex;align-items:center;gap:12px;margin-bottom:10px}
@@ -1499,15 +1504,91 @@ function seekLine(i,stop){
   setCur(i,false);W.stopAt=stop||wOpt.ap?l[1]-.08:null;
 }
 
+/* new videos: the latest uploads of Spanish-language channels, read through the YouTube player (no API key needed) */
+const CHANS=window.HABLA_CHANNELS||[
+  {id:'UCVc4UGZM-G-HgTCYizkHb3g',c:'Food',f:'es'}, // Jorge Cremades
+  {id:'UC52hytXteCKmuOzMViTK8_w',c:'Science',f:'es'}, // CdeCiencia
+  {id:'UCoXtmmnLCbXDiSo8GxsmOzA',c:'Science',f:'es'}, // La gata de Schrödinger
+  {id:'UC36xmz34q02JYaZYKrMwXng',c:'Tech',f:'es'}, // Nate Gentile
+  {id:'UCECJDeK0MNapZbpaOzxrUPA',c:'Travel',f:'mx'}, // Luisito Comunica
+  {id:'UCi7TVXyvrIwqeS9tfYD8UDA',c:'Gaming',f:'es'}, // DjMaRiiO
+  {id:'UCbdSYaPD-lr1kW27UJuk8Pw',c:'Science',f:'es'}, // QuantumFracture
+  {id:'UCa3DVlGH2_QhvwuWlPa6MDQ',c:'Music',f:'es'}, // Jaime Altozano
+  {id:'UCQX_MZRCaluNKxkywkLEgfA',c:'Science',f:'es'}, // Date un Vlog
+  {id:'UCns-8DssCBba7M4nu7wk7Aw',c:'Science',f:'es'}, // Date un Voltio
+  {id:'UCH-Z8ya93m7_RD02WsCSZYA',c:'Maths',f:'es'}, // Derivando
+  {id:'UCV5G678sZwW5IcF3pCfRbHQ',c:'Science',f:'es'}, // La Hiperactina
+  {id:'UCy5znSnfMsDwaLlROnZ7Qbg',c:'Tech',f:'es'}, // Dot CSV
+  {id:'UCPH3Oz99Y_jrVBCQMjQZNSg',c:'History',f:'es'}, // Memorias de Pez
+  {id:'UCaVPhFg-Ax873wvhbNitsrQ',c:'Science',f:''}, // El Robot de Platón
+  {id:'UCTJTpwrK4a-ajXs4-Wry09A',c:'Travel',f:'mx'}, // alanxelmundo
+  {id:'UCpNbMDNc_GXApuxL4aHjSsA',c:'Food',f:''}, // Paulina Cocina
+  {id:'UCouyFdE9-Lrjo3M_2idKq1A',c:'Learners',f:''}, // Dreaming Spanish
+  {id:'UCAL4AMMMXKxHDu3FqZV6CbQ',c:'Learners',f:''}, // Easy Spanish
+  {id:'UCfG2VhlQgy5bHGmkpeKcjVA',c:'Learners',f:'es'}, // Spanish After Hours
+];
+const N={list:[],busy:false,msg:'',up:{}};
+let SEENV=[];try{const a=JSON.parse(localStorage.getItem('hablaSeen')||'[]');if(Array.isArray(a))SEENV=a;}catch(e){}
+const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+const inTime=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
+// ids of a channel's newest uploads (up to 200); UULF is YouTube's list of uploads without Shorts.
+// Each channel gets its own short-lived hidden player: a reused one hands back the previous channel's list.
+async function uploads(ch){
+  if(N.up[ch.id])return N.up[ch.id];
+  const box=document.createElement('div');box.className='vfeed';box.setAttribute('aria-hidden','true');box.inert=true;box.innerHTML='<div></div>';document.body.appendChild(box);
+  let p=null,ids=[];
+  try{
+    await inTime(new Promise(res=>{p=new YT.Player(box.firstChild,{width:200,height:200,playerVars:{playsinline:1,listType:'playlist',list:'UULF'+ch.id.slice(2)},events:{onReady:res}});}),8000);
+    for(let i=0;i<30&&!ids.length;i++){ids=(p.getPlaylist()||[]).slice();if(!ids.length)await new Promise(res=>setTimeout(res,100));}
+  }catch(e){}
+  try{p.destroy();}catch(e){}
+  box.remove();
+  if(ids.length)N.up[ch.id]=ids;
+  return ids;
+}
+// title and channel; null when the video is gone or can't play inside other apps
+const vInfo=id=>getJ('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id),{},6000).then(d=>({id,t:d.title,ch:d.author_name})).catch(()=>null);
+async function moreVideos(){
+  if(N.busy)return;
+  N.busy=true;N.msg='';drawFresh();
+  const h=$('#vfresh');if(h&&h.getBoundingClientRect().top<0)h.scrollIntoView({block:'start'});
+  const got=[];
+  try{
+    await inTime(ytApi(),10000);
+    // 8 videos, two per channel, from a random set of channels, four channels at a time
+    const chs=shuf(CHANS);
+    while(chs.length&&got.length<8)await Promise.all(chs.splice(0,4).map(async ch=>{
+      const all=await uploads(ch);if(!all.length)return;
+      const skip=new Set([...VIDS,...(S.myv||[]),...N.list].map(v=>v.id));
+      let left=all.filter(id=>!skip.has(id)&&!SEENV.includes(id));
+      if(!left.length){const a=new Set(all);SEENV=SEENV.filter(id=>!a.has(id));left=all.filter(id=>!skip.has(id));}
+      const pick=shuf(left.slice(0,30)).slice(0,4);
+      const ok=(await Promise.all(pick.map(vInfo))).filter(Boolean).slice(0,2);
+      ok.forEach(v=>got.push({...v,c:ch.c,f:ch.f}));
+    }));
+  }catch(e){}
+  if(got.length){N.list=shuf(got).slice(0,8);SEENV=[...SEENV,...N.list.map(v=>v.id)].slice(-3000);try{localStorage.setItem('hablaSeen',JSON.stringify(SEENV))}catch(e){}}
+  else N.msg='Couldn’t load new videos. Check your connection and try again.';
+  N.busy=false;drawFresh();
+}
+const vCard=v=>`<button type="button" class="vc" data-vid="${v.id}"><span class="th"><img src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" alt="" loading="lazy">${v.d?`<i>${mmss(v.d)}</i>`:''}</span><b>${esc(v.t||'YouTube video')}</b><small>${esc(v.ch||'')}${v.c?' · '+esc(v.c):''}${v.f?' · '+(v.f==='mx'?'Mexico':'Spain'):''}</small></button>`;
+const freshH=()=>(N.list.length||N.busy?`<h3 class="vh">New videos</h3>`:'')+(N.list.length?`<div class="vgrid${N.busy?' dim':''}">${N.list.map(vCard).join('')}</div>`:'')+(N.busy||N.msg?`<p class="vnote">${N.busy?'Finding new videos…':esc(N.msg)}</p>`:'');
+function drawFresh(){
+  const f=$('#vfresh');if(!f)return;f.innerHTML=freshH();
+  document.querySelectorAll('.vnew').forEach(b=>{b.disabled=N.busy;});
+}
+
 /* screens */
 const STAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
 const CHK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+const newBtn=id=>`<button type="button" class="btn alt vnew" id="${id}"${N.busy?' disabled':''}>New videos</button>`;
 function wLib(){
   const my=(S.myv||[]).filter(v=>!VBY[v.id]);
-  const card=v=>`<button type="button" class="vc" data-vid="${v.id}"><span class="th"><img src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" alt="" loading="lazy">${v.d?`<i>${mmss(v.d)}</i>`:''}</span><b>${esc(v.t||'YouTube video')}</b><small>${esc(v.ch||'')}${v.c?' · '+esc(v.c):''}${v.f?' · '+(v.f==='mx'?'Mexico':'Spain'):''}</small></button>`;
-  return `<form class="vadd" id="vadd"><input id="vurl" placeholder="Paste a YouTube link, or search YouTube" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="YouTube link or search words">${navigator.clipboard&&navigator.clipboard.readText?'<button type="button" class="btn alt" id="vpaste">Paste</button>':''}<button class="btn">Go</button></form><p class="vnote" id="vmsg"></p>
-  ${my.length?`<h3 class="vh">Your videos</h3><div class="vgrid">${my.map(card).join('')}</div>`:''}
-  <h3 class="vh">With tap-any-word subtitles</h3><div class="vgrid">${VIDS.map(card).join('')}</div>`;
+  return `<form class="vadd" id="vadd"><input id="vurl" placeholder="Paste a YouTube link, or search YouTube" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="YouTube link or search words">${navigator.clipboard&&navigator.clipboard.readText?'<button type="button" class="btn alt" id="vpaste">Paste</button>':''}<button class="btn">Go</button>${newBtn('vnew')}</form><p class="vnote" id="vmsg"></p>
+  <div id="vfresh" aria-live="polite">${freshH()}</div>
+  ${my.length?`<h3 class="vh">Your videos</h3><div class="vgrid">${my.map(vCard).join('')}</div>`:''}
+  <h3 class="vh">With tap-any-word subtitles</h3><div class="vgrid">${VIDS.map(vCard).join('')}</div>
+  <p class="vmore">${newBtn('vnew2')}</p>`;
 }
 function wPlayer(){
   return `<div class="vtop"><button type="button" class="btn alt sm" id="vback">‹ Videos</button><b class="vt" id="vt">${esc(W.title)}</b></div>
@@ -1588,7 +1669,7 @@ function layout(){
 async function openVideo(id){
   stopWatch();closePop(false);
   Object.assign(W,{id,lines:[],cur:-1,stopAt:null,lib:!!VBY[id],timed:false,tab:'subs',ccOff:0});
-  const v=VBY[id]||(S.myv||[]).find(x=>x.id===id)||{id,t:'',ch:''};
+  const v=VBY[id]||(S.myv||[]).find(x=>x.id===id)||N.list.find(x=>x.id===id)||{id,t:'',ch:''};
   W.title=v.t||'YouTube video';
   if(!VBY[id]){
     S.myv=[{id,t:v.t||'',ch:v.ch||''},...(S.myv||[]).filter(x=>x.id!==id)].slice(0,20);save();
@@ -1608,7 +1689,7 @@ async function openVideo(id){
 function goUrl(val){
   const id=ytId(val);
   if(id){openVideo(id);return;}
-  if(!val.trim())return;
+  if(!val.trim()){$('#vmsg').textContent='';moreVideos();return;}
   window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(val.trim()),'_blank','noopener');
   $('#vmsg').textContent='Pick a video on YouTube, tap Share, then Copy link. Come back here and tap Paste.';
 }
@@ -1662,6 +1743,7 @@ wv.addEventListener('click',e=>{
   const p=pl();
   ({vback:()=>{stopWatch();closePop(false);W.id=null;renderWatch();window.scrollTo(0,0);},
     vpaste:async()=>{try{const x=await navigator.clipboard.readText();$('#vurl').value=x;if(ytId(x))goUrl(x);}catch(err){$('#vmsg').textContent='Couldn’t read the clipboard. Long-press the box and choose Paste.';}},
+    vnew:moreVideos,vnew2:moreVideos,
     vplay:()=>{if(!p)return;try{if(p.getPlayerState()===1)p.pauseVideo();else p.playVideo();}catch(err){}},
     vrep:()=>seekLine(Math.max(0,W.cur),true),
     vprev:()=>{let i=W.cur;try{if(p&&W.lines[i]&&p.getCurrentTime()-W.lines[i][0]<1.2)i--;}catch(err){}seekLine(Math.max(0,i));},
