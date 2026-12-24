@@ -200,6 +200,7 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 6px}
 .vgrid.dim{opacity:.45}
 .vmore{margin:22px 0 4px;text-align:center}
 .vfeed{position:fixed;left:-9999px;top:0;width:200px;height:200px}
+.vadd .vnew{flex:1 1 auto}
 .vnew:disabled{opacity:.55}
 #vfresh{scroll-margin-top:12px}
 .btn.sm{min-height:44px;padding:6px 14px;flex:none}
@@ -1551,6 +1552,9 @@ const vInfo=id=>getJ('https://www.youtube.com/oembed?format=json&url='+encodeURI
 async function moreVideos(){
   if(N.busy)return;
   N.busy=true;N.msg='';drawFresh();
+  // reorder the subtitled videos right away, while the new ones load
+  const was=vOrder[0];do vOrder=shuf(VIDS);while(VIDS.length>1&&vOrder[0]===was);
+  const g=$('#vlib');if(g)g.innerHTML=vOrder.map(vCard).join('');
   const h=$('#vfresh');if(h&&h.getBoundingClientRect().top<0)h.scrollIntoView({block:'start'});
   const got=[];
   try{
@@ -1581,13 +1585,15 @@ function drawFresh(){
 /* screens */
 const STAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
 const CHK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-const newBtn=id=>`<button type="button" class="btn alt vnew" id="${id}"${N.busy?' disabled':''}>New videos</button>`;
+const SHUF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.5c5.5 0 5.5 10 11 10H21M3 17h3.5c2 0 3.200-1.300 4.200-3M13.300 10c1-1.700 2.200-3 4.200-3H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>';
+const newBtn=id=>`<button type="button" class="btn alt vnew" id="${id}"${N.busy?' disabled':''}>${SHUF}Shuffle videos</button>`;
+let vOrder=VIDS.slice();
 function wLib(){
   const my=(S.myv||[]).filter(v=>!VBY[v.id]);
   return `<form class="vadd" id="vadd"><input id="vurl" placeholder="Paste a YouTube link, or search YouTube" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="YouTube link or search words">${navigator.clipboard&&navigator.clipboard.readText?'<button type="button" class="btn alt" id="vpaste">Paste</button>':''}<button class="btn">Go</button>${newBtn('vnew')}</form><p class="vnote" id="vmsg"></p>
   <div id="vfresh" aria-live="polite">${freshH()}</div>
   ${my.length?`<h3 class="vh">Your videos</h3><div class="vgrid">${my.map(vCard).join('')}</div>`:''}
-  <h3 class="vh">With tap-any-word subtitles</h3><div class="vgrid">${VIDS.map(vCard).join('')}</div>
+  <h3 class="vh">With tap-any-word subtitles</h3><div class="vgrid" id="vlib">${vOrder.map(vCard).join('')}</div>
   <p class="vmore">${newBtn('vnew2')}</p>`;
 }
 function wPlayer(){
