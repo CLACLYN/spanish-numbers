@@ -198,7 +198,6 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 6px}
 .vc small{color:var(--soft);font-size:13px}
 .vc:hover b{color:var(--redink)}
 .vadd .vnew{flex:1 1 auto}
-.ptabs.vtabs{margin:18px 0 14px;border-color:var(--line)}.ptabs.vtabs button{color:var(--soft)}.ptabs.vtabs button[aria-selected=true]{color:var(--ink)}
 .vmore{margin:22px 0 4px;text-align:center}
 .keyf{border:2px solid var(--gold);border-radius:14px;padding:14px;margin:0 0 16px}.keyf p{margin:0 0 8px}.keyf ol{margin:0 0 12px;padding-inline-start:22px}.keyf li{margin:6px 0}.keyf a{color:inherit;font-weight:700}
 .keyf .row{display:flex;gap:10px;flex-wrap:wrap}.keyf .row input{flex:1 1 160px;min-width:0}
@@ -1554,7 +1553,7 @@ const vInfo=id=>getJ('https://www.youtube.com/oembed?format=json&url='+encodeURI
 // Shuffle: a completely new list. Anything that was ever on the screen (hablaSeen), opened or in the transcript list never comes back.
 async function moreVideos(){
   if(N.busy)return;
-  N.busy=true;N.msg='';setVTab('new');
+  N.busy=true;N.msg='';vNew=true;drawLib();
   const got=[],skip=new Set([...VIDS,...(S.myv||[]),...N.list].map(v=>v.id).concat(SEENV));
   let reached=0;
   try{
@@ -1581,17 +1580,14 @@ const STAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
 const CHK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 const SHUF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.5c5.5 0 5.5 10 11 10H21M3 17h3.5c2 0 3.200-1.300 4.200-3M13.300 10c1-1.700 2.200-3 4.200-3H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>';
 const vCard=v=>`<button type="button" class="vc" data-vid="${v.id}"><span class="th"><img src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" alt="" loading="lazy">${v.d?`<i>${mmss(v.d)}</i>`:''}</span><b>${esc(v.t||'YouTube video')}</b><small>${esc(v.ch||'')}${v.c?' · '+esc(v.c):''}${v.f?' · '+(v.f==='mx'?'Mexico':'Spain'):''}</small></button>`;
-// two lists: "New videos" (Shuffle replaces all of it) and the videos with a tappable transcript, which stay put
-let vTab='tx';try{if(localStorage.getItem('hablaVTab')==='new'&&N.list.length)vTab='new';}catch(e){}
-function setVTab(t){vTab=t;try{localStorage.setItem('hablaVTab',t)}catch(e){}drawLib();}
+// one list: the videos with subtitles when the app opens; Shuffle replaces it with new ones
+let vNew=false;
 function vlibH(){
-  const tab=(k,l)=>`<button type="button" role="tab" data-vtab="${k}" aria-selected="${vTab===k}">${l}</button>`;
+  if(N.busy)return '<p class="vnote" role="status">Finding new videos…</p>';
+  const msg=N.msg?`<p class="vnote" role="status">${esc(N.msg)}</p>`:'';
+  if(vNew&&N.list.length)return msg+`<h3 class="vh">New videos</h3><div class="vgrid" id="vnewg">${N.list.map(vCard).join('')}</div><p class="vmore"><button type="button" class="btn alt" id="vfirst">‹ Back to the first videos</button></p>`;
   const my=(S.myv||[]).filter(v=>!VBY[v.id]);
-  const nw=(TKEY?'':keyH())+(N.busy?'<p class="vnote" role="status">Finding new videos…</p>':N.msg?`<p class="vnote" role="status">${esc(N.msg)}</p>`:'')
-    +(N.list.length&&!N.busy?`<div class="vgrid" id="vnewg">${N.list.map(vCard).join('')}</div><p class="vmore"><button type="button" class="btn alt vnew" id="vnew2">${SHUF}Shuffle again</button></p>`:'')
-    +(!N.list.length&&!N.busy&&!N.msg?'<p class="vnote">Tap Shuffle videos to get a new list.</p>':'');
-  const tx=`<div class="vgrid" id="vlib">${VIDS.map(vCard).join('')}</div>`+(my.length?`<h3 class="vh">Your videos</h3><div class="vgrid">${my.map(vCard).join('')}</div>`:'');
-  return `<div class="ptabs vtabs" role="tablist">${tab('new','New videos')}${tab('tx',`With transcript (${VIDS.length})`)}</div>${vTab==='new'?nw:tx}`;
+  return msg+`<h3 class="vh">With tap-any-word subtitles</h3><div class="vgrid" id="vlib">${VIDS.map(vCard).join('')}</div>`+(my.length?`<h3 class="vh">Your videos</h3><div class="vgrid">${my.map(vCard).join('')}</div>`:'');
 }
 function drawLib(){
   const b=$('#vlists');if(!b)return;b.innerHTML=vlibH();
@@ -1793,7 +1789,6 @@ wv.addEventListener('click',e=>{
   const bl=t.closest('.ten.blur');if(bl){bl.classList.toggle('show');return;}
   const sk=t.closest('[data-seek]');if(sk){seekLine(+sk.dataset.seek);return;}
   const st=t.closest('[data-star]');if(st){toggleSaveLine(+st.dataset.star);return;}
-  const vt=t.closest('[data-vtab]');if(vt){if(!N.busy)setVTab(vt.dataset.vtab);return;}
   const tb=t.closest('[data-tab]');if(tb){W.tab=tb.dataset.tab;drawTx();return;}
   const kn=t.closest('[data-known]');if(kn){toggleKnown(kn.dataset.known);const li=kn.closest('li');if(li&&S.known[kn.dataset.known])li.remove();return;}
   const sw=t.closest('[data-saveword]');if(sw){toggleSaveWord(sw.dataset.saveword,-1);return;}
@@ -1803,7 +1798,7 @@ wv.addEventListener('click',e=>{
   const p=pl();
   ({vback:()=>{stopWatch();closePop(false);W.id=null;renderWatch();window.scrollTo(0,0);},
     vpaste:async()=>{try{const x=await navigator.clipboard.readText();$('#vurl').value=x;if(ytId(x))goUrl(x);}catch(err){$('#vmsg').textContent='Couldn’t read the clipboard. Long-press the box and choose Paste.';}},
-    vnew:moreVideos,vnew2:moreVideos,
+    vnew:moreVideos,vfirst:()=>{vNew=false;N.msg='';drawLib();window.scrollTo(0,0);},
     vplay:()=>{if(!p)return;try{if(p.getPlayerState()===1)p.pauseVideo();else p.playVideo();}catch(err){}},
     vrep:()=>seekLine(Math.max(0,W.cur),true),
     vprev:()=>{let i=W.cur;try{if(p&&W.lines[i]&&p.getCurrentTime()-W.lines[i][0]<1.2)i--;}catch(err){}seekLine(Math.max(0,i));},
