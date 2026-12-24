@@ -200,6 +200,8 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 6px}
 .vadd .vnew{flex:1 1 auto}
 .ptabs.vtabs{margin:18px 0 14px;border-color:var(--line)}.ptabs.vtabs button{color:var(--soft)}.ptabs.vtabs button[aria-selected=true]{color:var(--ink)}
 .vmore{margin:22px 0 4px;text-align:center}
+.keyf{border:2px solid var(--gold);border-radius:14px;padding:14px;margin:0 0 16px}.keyf p{margin:0 0 8px}.keyf ol{margin:0 0 12px;padding-inline-start:22px}.keyf li{margin:6px 0}.keyf a{color:inherit;font-weight:700}
+.keyf .row{display:flex;gap:10px;flex-wrap:wrap}.keyf .row input{flex:1 1 160px;min-width:0}
 .vfeed{position:fixed;left:-9999px;top:0;width:200px;height:200px}
 .btn.sm{min-height:44px;padding:6px 14px;flex:none}
 .btn:disabled{opacity:.5;cursor:default}
@@ -1585,7 +1587,7 @@ function setVTab(t){vTab=t;try{localStorage.setItem('hablaVTab',t)}catch(e){}dra
 function vlibH(){
   const tab=(k,l)=>`<button type="button" role="tab" data-vtab="${k}" aria-selected="${vTab===k}">${l}</button>`;
   const my=(S.myv||[]).filter(v=>!VBY[v.id]);
-  const nw=(N.busy?'<p class="vnote" role="status">Finding new videos…</p>':N.msg?`<p class="vnote" role="status">${esc(N.msg)}</p>`:'')
+  const nw=(TKEY?'':keyH())+(N.busy?'<p class="vnote" role="status">Finding new videos…</p>':N.msg?`<p class="vnote" role="status">${esc(N.msg)}</p>`:'')
     +(N.list.length&&!N.busy?`<div class="vgrid" id="vnewg">${N.list.map(vCard).join('')}</div><p class="vmore"><button type="button" class="btn alt vnew" id="vnew2">${SHUF}Shuffle again</button></p>`:'')
     +(!N.list.length&&!N.busy&&!N.msg?'<p class="vnote">Tap Shuffle videos to get a new list.</p>':'');
   const tx=`<div class="vgrid" id="vlib">${VIDS.map(vCard).join('')}</div>`+(my.length?`<h3 class="vh">Your videos</h3><div class="vgrid">${my.map(vCard).join('')}</div>`:'');
@@ -1639,7 +1641,9 @@ function drawTx(){
   const x=$('#tx');if(!x)return;drawTabs();
   if(!W.lines.length&&W.tab!=='saved'){
     if(W.lib){x.innerHTML='<p class="pe">Loading subtitles…</p>';return;}
-    x.innerHTML=`<div class="notx"><p>No tap-any-word subtitles for this video yet. Spanish captions are on in the video: type any word you hear to translate it.</p>
+    if(W.auto==='busy'){x.innerHTML='<p class="pe" role="status">Getting the subtitles… this can take a few seconds.</p>';return;}
+    const why={limit:'You’ve used today’s 10 free videos. New ones open again tomorrow; videos you already opened still work.',none:'This video has no Spanish captions, so there’s nothing to tap. Try another one.',net:'Couldn’t get the subtitles.'}[W.auto];
+    x.innerHTML=`<div class="notx">${!TKEY||W.auto==='key'?keyH(W.auto==='key'):`<p>${why||'No subtitles for this video yet.'}</p>${W.auto==='net'?'<button type="button" class="btn" id="retx" style="margin-bottom:12px">Try again</button>':''}`}<p>Or type any word you hear:</p>
       <form class="row" id="lk"><input id="lkw" placeholder="Type a Spanish word" lang="es" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Spanish word"><button class="btn">Translate</button></form>
       <details class="tp"><summary>Paste the transcript</summary><p class="soft">On a computer, open the video on YouTube, click <b>…more</b> under it, then <b>Show transcript</b>. Select it all, copy it and paste it here. Every word becomes tappable.</p><textarea id="ptx" rows="6" lang="es" aria-label="Transcript"></textarea><button type="button" class="btn" id="ptxgo">Use this transcript</button><p class="vnote" id="ptxmsg"></p></details></div>`;
     return;
@@ -1678,7 +1682,7 @@ function layout(){
 }
 async function openVideo(id){
   stopWatch();closePop(false);
-  Object.assign(W,{id,lines:[],cur:-1,stopAt:null,lib:!!VBY[id],timed:false,tab:'subs',ccOff:0});
+  Object.assign(W,{id,lines:[],cur:-1,stopAt:null,lib:!!VBY[id],timed:false,tab:'subs',ccOff:0,auto:''});
   const v=VBY[id]||(S.myv||[]).find(x=>x.id===id)||N.list.find(x=>x.id===id)||{id,t:'',ch:''};
   W.title=v.t||'YouTube video';
   if(!VBY[id]){
@@ -1695,6 +1699,7 @@ async function openVideo(id){
   if(W.id!==id)return;
   W.timed=W.lines.some(l=>l[0]!=null);drawCtl();drawNow();drawTx();
   makePlayer(id);
+  if(!W.lines.length&&!VBY[id])autoSubs(id);
 }
 function goUrl(val){
   const id=ytId(val);
@@ -1703,6 +1708,50 @@ function goUrl(val){
   window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(val.trim()),'_blank','noopener');
   $('#vmsg').textContent='Pick a video on YouTube, tap Share, then Copy link. Come back here and tap Paste.';
 }
+/* automatic subtitles for any video: youtube-transcript.ai, with the user's own free key, kept only on this device */
+let TKEY='';try{TKEY=localStorage.getItem('hablaKey')||''}catch(e){}
+const getTxt=async(id,lang)=>{
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);
+  try{const r=await fetch(`https://youtube-transcript.ai/transcript/${id}.txt?lang=${encodeURIComponent(lang)}&key=${encodeURIComponent(TKEY)}`,{signal:c.signal});
+    if(r.status===401||r.status===403)throw new Error('key');if(r.status===429)throw new Error('limit');if(!r.ok)throw new Error('none');return await r.text();}
+  catch(e){throw ['key','limit','none'].includes(e.message)?e:new Error('net');}
+  finally{clearTimeout(t);}
+};
+// splits the answer into its header and the "[0:19] text" paragraphs
+function splitTxt(x){
+  const L=x.replace(/\r/g,'').split('\n'),i=L.findIndex(l=>/^\s*\[(\d+:)?\d+:\d\d\]/.test(l));
+  return i<0?null:{head:L.slice(0,i).join('\n'),body:L.slice(i).map(l=>l.replace(/^\s*\[((?:\d+:)?\d+:\d\d)\]\s*/,'$1 ')).join('\n')};
+}
+const looksEs=t=>{const w=t.toLowerCase().split(/[^\p{L}]+/u).slice(0,1500);const n=a=>w.filter(x=>a.includes(x)).length;return n(['que','de','la','el','en','los','una','por','es'])>n(['the','of','and','to','is','you','that','it','in']);};
+async function autoSubs(id){
+  if(!TKEY||W.id!==id||W.lines.length)return;
+  W.auto='busy';drawTx();
+  let L=null,err='';
+  try{
+    let d=splitTxt(await getTxt(id,'es'));
+    if(d&&!looksEs(d.body)){const m=d.head.match(/\b((?:a-)?es(?:-\w+)?)\s*\(/);d=m?splitTxt(await getTxt(id,m[1])):null;if(d&&!looksEs(d.body))d=null;}
+    L=d?parseTranscript(d.body):[];if(!L.length)throw new Error('none');
+  }catch(e){err=e.message;}
+  if(W.id!==id)return;
+  if(!L||!L.length){W.auto=err||'none';drawTx();return;}
+  W.auto='';showLines(L);
+  const en=await trLines(L.map(l=>l[2]));L.forEach((l,i)=>l[3]=en[i]||'');
+  try{localStorage.setItem('hablaTx:'+id,JSON.stringify(L))}catch(e){}
+  if(W.id===id){drawNow();if(W.tab==='subs'&&wOpt.en==='on')drawTx();}
+}
+function showLines(L){
+  W.lines=L;W.timed=L.some(l=>l[0]!=null);drawCtl();drawNow();drawTx();
+  try{if(W.player&&W.player.unloadModule)W.player.unloadModule('captions');}catch(e){}
+  try{prefetchLines(0);}catch(e){}
+}
+function saveKey(){
+  const k=$('#tkey').value.trim();if(!k)return;
+  TKEY=k;try{localStorage.setItem('hablaKey',k)}catch(e){}
+  if(W.id)autoSubs(W.id);else drawLib();
+}
+const keyH=bad=>`<form class="keyf" id="keyf"><p>${bad?'<b>That key didn’t work.</b> Check it and paste it again.':'<b>Turn on tap-any-word subtitles for every new video.</b> One-time setup, free, 10 videos a day.'}</p>
+  <ol><li><a href="https://youtube-transcript.ai/get-api-key" target="_blank" rel="noopener">Get your free key</a> (sign in with Google)</li><li>Copy the key and paste it here:</li></ol>
+  <div class="row"><input id="tkey" placeholder="Paste your key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your youtube-transcript.ai key"><button class="btn">Turn on</button></div></form>`;
 async function usePasted(){
   const t=$('#ptx').value,id=W.id,m=$('#ptxmsg');
   const L=parseTranscript(t);if(!L.length){m.textContent='Paste the transcript text first.';return;}
@@ -1763,10 +1812,11 @@ wv.addEventListener('click',e=>{
     oen:()=>{wOpt.en={blur:'on',on:'off',off:'blur'}[wOpt.en];saveWOpt();drawCtl();drawNow();if(W.tab==='subs')drawTx();},
     osl:()=>{wOpt.slow=!wOpt.slow;saveWOpt();drawCtl();try{if(p)p.setPlaybackRate(wOpt.slow?.75:1);}catch(err){}},
     gopr:()=>switchTo(()=>{S.modes.watch='saved';}),
-    ptxgo:usePasted}[b.id]||(()=>{}))();
+    retx:()=>autoSubs(W.id),ptxgo:usePasted}[b.id]||(()=>{}))();
 });
 wv.addEventListener('submit',e=>{
   e.preventDefault();
+  if(e.target.id==='keyf'){saveKey();return;}
   if(e.target.id==='vadd')goUrl($('#vurl').value);
   if(e.target.id==='lk'){const w=wkey($('#lkw').value.trim().split(/\s+/)[0]||'');if(w){$('#lkw').blur();openPop(w,-1,$('#lkw'));}}
 });
