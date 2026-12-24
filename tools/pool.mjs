@@ -6,11 +6,13 @@ const zz=ms=>new Promise(r=>setTimeout(r,ms));
 async function get(u,o={},n=3){for(let i=0;i<n;i++){try{const r=await fetch(u,{...o,headers:{...UA,...(o.headers||{})},signal:AbortSignal.timeout(20000)});if(r.ok)return r;if(r.status!==429&&r.status<500)return null;}catch(e){}await zz(3000*(i+1));}return null;}
 const SKIP=/kolektiva\.media|liberta\.vip|casually\.cat|testimonia/,NOTIT=/lyric|official video|videoclip|\bcover\b|karaoke|feat\.|gameplay \[|atc sessions|\(live\)|trailer|tr[áa]iler|doblad[oa]|doblaje/i;
 const ES=new Set('que de la el en los una por es se no un lo con para más pero como las del'.split(' ')),NO=new Set('the of and to is you that it le les des et est une pour dans der die und das ist'.split(' '));
+// university coursework, German news and other channels that make poor listening practice
+const NOCH=/UCA$|^SUAyED|^taz$|^ACA-|^Grupo-04|^Calculo|^angeldaniel|Pel Debat|Pronkiewicz|^SGC$|Educación y Tecnología|^LEADR$/;
 const all=new Map();
 for(let s=0,t=1;s<t&&s<=9900;s+=100){
   const r=await get(`https://sepiasearch.org/api/v1/search/videos?languageOneOf[]=es&nsfw=false&durationMin=120&durationMax=2700&sort=publishedAt&count=100&start=${s}`);
   if(!r)break;const d=await r.json();t=d.total;if(!d.data.length)break;
-  for(const v of d.data)if(String(v.language?.id).startsWith('es')&&(v.captionLanguages||[]).some(c=>String(c.id||c).startsWith('es'))&&!v.isLive&&v.category?.id!==1&&(v.aiUsage?.id||0)<3&&!SKIP.test(v.account.host)&&!NOTIT.test(v.name))all.set(v.uuid,v);
+  for(const v of d.data)if(String(v.language?.id).startsWith('es')&&(v.captionLanguages||[]).some(c=>String(c.id||c).startsWith('es'))&&!v.isLive&&v.category?.id!==1&&(v.aiUsage?.id||0)<3&&!SKIP.test(v.account.host)&&!NOTIT.test(v.name)&&!NOCH.test(v.channel.displayName))all.set(v.uuid,v);
   await zz(250);
 }
 console.log('candidates',all.size);

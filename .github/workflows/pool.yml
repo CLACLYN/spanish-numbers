@@ -1,8 +1,6 @@
 name: Refresh new videos
 on:
   workflow_dispatch:
-  push:
-    paths: [tools/pool.mjs]
 permissions:
   contents: write
 jobs:

@@ -199,9 +199,7 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 6px}
 .vc:hover b{color:var(--redink)}
 .vadd .vnew{flex:1 1 auto}
 .vmore{margin:22px 0 4px;text-align:center}
-.keyf{border:2px solid var(--gold);border-radius:14px;padding:14px;margin:0 0 16px}.keyf p{margin:0 0 8px}.keyf ol{margin:0 0 12px;padding-inline-start:22px}.keyf li{margin:6px 0}.keyf a{color:inherit;font-weight:700}
-.keyf .row{display:flex;gap:10px;flex-wrap:wrap}.keyf .row input{flex:1 1 160px;min-width:0}
-.vfeed{position:fixed;left:-9999px;top:0;width:200px;height:200px}
+
 .btn.sm{min-height:44px;padding:6px 14px;flex:none}
 .btn:disabled{opacity:.5;cursor:default}
 .vtop{display:flex;align-items:center;gap:12px;margin-bottom:10px}
@@ -1444,8 +1442,11 @@ function parseTranscript(txt){
     else if(/^\d+ (seconds?|minutes?|hours?|segundos?|minutos?|horas?)(,.*)?$/i.test(r))continue;
     else if(cur)cur.x+=(cur.x?' ':'')+r;else{cur={t:null,x:r};chunks.push(cur);}
   }
+  return chunkLines(chunks);
+}
+function chunkLines(chunks){
   const words=[];
-  chunks.forEach((c,i)=>{const x=c.x.replace(/\[[^\]]*\]/g,' ').split(/\s+/).filter(Boolean),s=c.t,nx=chunks[i+1]&&chunks[i+1].t!=null?chunks[i+1].t:(s!=null?s+3:null);
+  chunks.forEach((c,i)=>{const x=c.x.replace(/\[[^\]]*\]/g,' ').split(/\s+/).filter(Boolean),s=c.t,nx=c.e!=null?c.e:chunks[i+1]&&chunks[i+1].t!=null?chunks[i+1].t:(s!=null?s+3:null);
     x.forEach((w,j)=>words.push([s==null?null:s+(nx-s)*j/x.length,w]));});
   const END=/[.?!…]["”»)]*$/,usep=words.filter(w=>END.test(w[1])).length>words.length/45,L=[];let c=[];
   words.forEach(w=>{c.push(w);const n=c.length;if((usep&&END.test(w[1]))||(n>=12&&/[,;:]$/.test(w[1]))||n>=(usep?22:14)){L.push(c);c=[];}});
@@ -1465,6 +1466,7 @@ const pl=()=>W.player&&W.player.getPlayerState?W.player:null;
 function stopWatch(){clearInterval(W.timer);W.timer=0;try{if(W.player&&W.player.destroy)W.player.destroy();}catch(e){}W.player=null;}
 function pauseWatch(){const p=pl();try{const st=p&&p.getPlayerState();if(st===1||st===3)p.pauseVideo();}catch(e){}}
 async function makePlayer(id){
+  if(W.v&&W.v.id===id&&W.v.m){filePlayer(W.v);return;}
   try{await ytApi();}catch(e){}
   if(W.id!==id||!$('#ytp'))return;
   if(!(window.YT&&YT.Player)){$('#now').innerHTML='<p class="soft">Couldn’t load YouTube. Check your connection.</p>';return;}
@@ -1504,74 +1506,45 @@ function seekLine(i,stop){
   setCur(i,false);W.stopAt=stop||wOpt.ap?l[1]-.08:null;
 }
 
-/* new videos: the latest uploads of Spanish-language channels, read through the YouTube player (no API key needed) */
-const CHANS=window.HABLA_CHANNELS||[
-  {id:'UCVc4UGZM-G-HgTCYizkHb3g',c:'Food',f:'es'}, // Jorge Cremades
-  {id:'UC52hytXteCKmuOzMViTK8_w',c:'Science',f:'es'}, // CdeCiencia
-  {id:'UCoXtmmnLCbXDiSo8GxsmOzA',c:'Science',f:'es'}, // La gata de Schrödinger
-  {id:'UC36xmz34q02JYaZYKrMwXng',c:'Tech',f:'es'}, // Nate Gentile
-  {id:'UCECJDeK0MNapZbpaOzxrUPA',c:'Travel',f:'mx'}, // Luisito Comunica
-  {id:'UCi7TVXyvrIwqeS9tfYD8UDA',c:'Gaming',f:'es'}, // DjMaRiiO
-  {id:'UCbdSYaPD-lr1kW27UJuk8Pw',c:'Science',f:'es'}, // QuantumFracture
-  {id:'UCa3DVlGH2_QhvwuWlPa6MDQ',c:'Music',f:'es'}, // Jaime Altozano
-  {id:'UCQX_MZRCaluNKxkywkLEgfA',c:'Science',f:'es'}, // Date un Vlog
-  {id:'UCns-8DssCBba7M4nu7wk7Aw',c:'Science',f:'es'}, // Date un Voltio
-  {id:'UCH-Z8ya93m7_RD02WsCSZYA',c:'Maths',f:'es'}, // Derivando
-  {id:'UCV5G678sZwW5IcF3pCfRbHQ',c:'Science',f:'es'}, // La Hiperactina
-  {id:'UCy5znSnfMsDwaLlROnZ7Qbg',c:'Tech',f:'es'}, // Dot CSV
-  {id:'UCPH3Oz99Y_jrVBCQMjQZNSg',c:'History',f:'es'}, // Memorias de Pez
-  {id:'UCaVPhFg-Ax873wvhbNitsrQ',c:'Science',f:''}, // El Robot de Platón
-  {id:'UCTJTpwrK4a-ajXs4-Wry09A',c:'Travel',f:'mx'}, // alanxelmundo
-  {id:'UCpNbMDNc_GXApuxL4aHjSsA',c:'Food',f:''}, // Paulina Cocina
-  {id:'UCouyFdE9-Lrjo3M_2idKq1A',c:'Learners',f:''}, // Dreaming Spanish
-  {id:'UCAL4AMMMXKxHDu3FqZV6CbQ',c:'Learners',f:''}, // Easy Spanish
-  {id:'UCfG2VhlQgy5bHGmkpeKcjVA',c:'Learners',f:'es'}, // Spanish After Hours
-];
+/* new videos: watch/pool.json lists Spanish videos from the open PeerTube network whose subtitles were checked (tools/pool.mjs) */
 const NEWN=12;
-const N={list:[],busy:false,msg:'',up:{}};
-try{const a=JSON.parse(localStorage.getItem('hablaNew')||'[]');if(Array.isArray(a))N.list=a.filter(v=>v&&/^[\w-]{11}$/.test(v.id));}catch(e){}
-let SEENV=[];try{const a=JSON.parse(localStorage.getItem('hablaSeen')||'[]');if(Array.isArray(a))SEENV=a;}catch(e){}
+const N={list:[],busy:false,msg:'',pool:null,vtt:{}};
+let SEENV=[];try{const a=JSON.parse(localStorage.getItem('hablaSeen2')||'[]');if(Array.isArray(a))SEENV=a;['hablaNew','hablaSeen','hablaKey','hablaVTab'].forEach(k=>localStorage.removeItem(k));}catch(e){}
 const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
-const inTime=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
-// ids of a channel's newest uploads (up to 200); UULF is YouTube's list of uploads without Shorts.
-// Each channel gets its own short-lived hidden player: a reused one hands back the previous channel's list.
-async function uploads(ch){
-  if(N.up[ch.id])return N.up[ch.id];
-  const box=document.createElement('div');box.className='vfeed';box.setAttribute('aria-hidden','true');box.inert=true;box.innerHTML='<div></div>';document.body.appendChild(box);
-  let p=null,ids=[];
-  try{
-    await inTime(new Promise(res=>{p=new YT.Player(box.firstChild,{width:200,height:200,playerVars:{playsinline:1,listType:'playlist',list:'UULF'+ch.id.slice(2)},events:{onReady:res}});}),8000);
-    for(let i=0;i<30&&!ids.length;i++){ids=(p.getPlaylist()||[]).slice();if(!ids.length)await new Promise(res=>setTimeout(res,100));}
-  }catch(e){}
-  try{p.destroy();}catch(e){}
-  box.remove();
-  if(ids.length)N.up[ch.id]=ids;
-  return ids;
+const loadPool=async()=>N.pool||(N.pool=await getJ('watch/pool.json',{},15000));
+// the subtitles of a new video, as tappable sentences
+async function vttLines(v){
+  if(N.vtt[v.id])return N.vtt[v.id];
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),12000);
+  try{const r=await fetch(v.x,{signal:c.signal});if(!r.ok)throw new Error('vtt');
+    const L=parseVtt(await r.text());if(L.length<4)throw new Error('vtt');return N.vtt[v.id]=L;}
+  finally{clearTimeout(t);}
 }
-// title and channel; null when the video is gone or can't play inside other apps
-const vInfo=id=>getJ('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id),{},6000).then(d=>({id,t:d.title,ch:d.author_name})).catch(()=>null);
-// Shuffle: a completely new list. Anything that was ever on the screen (hablaSeen), opened or in the transcript list never comes back.
+function parseVtt(txt){
+  const T=x=>x.split(':').reduce((a,b)=>a*60+parseFloat(b.replace(',','.')),0),chunks=[];
+  for(const b of txt.replace(/\r/g,'').split(/\n\s*\n/)){
+    const m=b.match(/((?:\d+:)?\d+:\d+[.,]\d+)\s+-->\s+((?:\d+:)?\d+:\d+[.,]\d+)[^\n]*\n([\s\S]*)/);if(!m)continue;
+    const d=document.createElement('textarea');d.innerHTML=m[3].replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim();
+    const x=d.value,p=chunks[chunks.length-1];if(!x||(p&&p.x===x))continue;
+    chunks.push({t:T(m[1]),e:T(m[2]),x});
+  }
+  return chunkLines(chunks);
+}
+// Shuffle: 12 videos never shown before; one is only listed once its subtitles have loaded
 async function moreVideos(){
   if(N.busy)return;
   N.busy=true;N.msg='';vNew=true;drawLib();
-  const got=[],skip=new Set([...VIDS,...(S.myv||[]),...N.list].map(v=>v.id).concat(SEENV));
-  let reached=0;
+  const got=[];let left=[];
   try{
-    await inTime(ytApi(),10000);
-    // up to two per channel, from a random set of channels, six channels at a time
-    const chs=shuf(CHANS);
-    while(chs.length&&got.length<NEWN)await Promise.all(chs.splice(0,6).map(async ch=>{
-      const all=await uploads(ch);if(!all.length)return;
-      reached++;
-      const pick=shuf(all.filter(id=>!skip.has(id))).slice(0,4);
-      const ok=(await Promise.all(pick.map(vInfo))).filter(Boolean).slice(0,2);
-      ok.forEach(v=>{if(!skip.has(v.id)){skip.add(v.id);got.push({...v,c:ch.c,f:ch.f});}});
-    }));
+    const pool=await loadPool(),used=new Set(SEENV);
+    left=shuf(pool.filter(v=>!used.has(v.id)));
+    if(!left.length){SEENV=N.list.map(v=>v.id);const now=new Set(SEENV);left=shuf(pool.filter(v=>!now.has(v.id)));}
+    // mix the channels: at most two from each while there is a choice
+    const n={},a=[],b=[];for(const v of left)((n[v.ch]=(n[v.ch]||0)+1)<=2?a:b).push(v);left=[...a,...b];
+    while(left.length&&got.length<NEWN)(await Promise.all(left.splice(0,NEWN-got.length).map(v=>vttLines(v).then(()=>v,()=>null)))).forEach(v=>v&&got.push(v));
   }catch(e){}
-  if(got.length){
-    N.list=shuf(got).slice(0,NEWN);SEENV=[...SEENV,...N.list.map(v=>v.id)].slice(-8000);
-    try{localStorage.setItem('hablaSeen',JSON.stringify(SEENV));localStorage.setItem('hablaNew',JSON.stringify(N.list))}catch(e){}
-  }else N.msg=reached>=CHANS.length?'You’ve seen every video from these channels. New uploads will show up here.':'Couldn’t load new videos. Check your connection and tap Shuffle again.';
+  if(got.length){N.list=got;SEENV=[...SEENV,...got.map(v=>v.id)];try{localStorage.setItem('hablaSeen2',JSON.stringify(SEENV))}catch(e){}}
+  else N.msg='Couldn’t load new videos. Check your connection and tap Shuffle again.';
   N.busy=false;drawLib();
 }
 
@@ -1579,14 +1552,15 @@ async function moreVideos(){
 const STAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
 const CHK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 const SHUF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.5c5.5 0 5.5 10 11 10H21M3 17h3.5c2 0 3.200-1.300 4.200-3M13.300 10c1-1.700 2.200-3 4.200-3H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>';
-const vCard=v=>`<button type="button" class="vc" data-vid="${v.id}"><span class="th"><img src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" alt="" loading="lazy">${v.d?`<i>${mmss(v.d)}</i>`:''}</span><b>${esc(v.t||'YouTube video')}</b><small>${esc(v.ch||'')}${v.c?' · '+esc(v.c):''}${v.f?' · '+(v.f==='mx'?'Mexico':'Spain'):''}</small></button>`;
+const vCard=v=>`<button type="button" class="vc" data-vid="${v.id}"><span class="th"><img src="${v.p?esc(v.p):`https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`}" alt="" loading="lazy">${v.d?`<i>${mmss(v.d)}</i>`:''}</span><b>${esc(v.t||'YouTube video')}</b><small>${esc(v.ch||'')}${v.c?' · '+esc(v.c):''}${v.f?' · '+(v.f==='mx'?'Mexico':'Spain'):''}</small></button>`;
 // one list: the videos with subtitles when the app opens; Shuffle replaces it with new ones
 let vNew=false;
+const hasTx=id=>{try{return !!localStorage.getItem('hablaTx:'+id)}catch(e){return false;}};
 function vlibH(){
   if(N.busy)return '<p class="vnote" role="status">Finding new videos…</p>';
   const msg=N.msg?`<p class="vnote" role="status">${esc(N.msg)}</p>`:'';
   if(vNew&&N.list.length)return msg+`<h3 class="vh">New videos</h3><div class="vgrid" id="vnewg">${N.list.map(vCard).join('')}</div><p class="vmore"><button type="button" class="btn alt" id="vfirst">‹ Back to the first videos</button></p>`;
-  const my=(S.myv||[]).filter(v=>!VBY[v.id]);
+  const my=(S.myv||[]).filter(v=>!VBY[v.id]&&(v.x||v.mine||hasTx(v.id)));
   return msg+`<h3 class="vh">With tap-any-word subtitles</h3><div class="vgrid" id="vlib">${VIDS.map(vCard).join('')}</div>`+(my.length?`<h3 class="vh">Your videos</h3><div class="vgrid">${my.map(vCard).join('')}</div>`:'');
 }
 function drawLib(){
@@ -1637,9 +1611,8 @@ function drawTx(){
   const x=$('#tx');if(!x)return;drawTabs();
   if(!W.lines.length&&W.tab!=='saved'){
     if(W.lib){x.innerHTML='<p class="pe">Loading subtitles…</p>';return;}
-    if(W.auto==='busy'){x.innerHTML='<p class="pe" role="status">Getting the subtitles… this can take a few seconds.</p>';return;}
-    const why={limit:'You’ve used today’s 10 free videos. New ones open again tomorrow; videos you already opened still work.',none:'This video has no Spanish captions, so there’s nothing to tap. Try another one.',net:'Couldn’t get the subtitles.'}[W.auto];
-    x.innerHTML=`<div class="notx">${!TKEY||W.auto==='key'?keyH(W.auto==='key'):`<p>${why||'No subtitles for this video yet.'}</p>${W.auto==='net'?'<button type="button" class="btn" id="retx" style="margin-bottom:12px">Try again</button>':''}`}<p>Or type any word you hear:</p>
+    if(W.nm){x.innerHTML='<p class="pe">Couldn’t load the subtitles. Check your connection and open the video again.</p>';return;}
+    x.innerHTML=`<div class="notx"><p>Type a word you hear, or paste the transcript to tap any word:</p>
       <form class="row" id="lk"><input id="lkw" placeholder="Type a Spanish word" lang="es" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Spanish word"><button class="btn">Translate</button></form>
       <details class="tp"><summary>Paste the transcript</summary><p class="soft">On a computer, open the video on YouTube, click <b>…more</b> under it, then <b>Show transcript</b>. Select it all, copy it and paste it here. Every word becomes tappable.</p><textarea id="ptx" rows="6" lang="es" aria-label="Transcript"></textarea><button type="button" class="btn" id="ptxgo">Use this transcript</button><p class="vnote" id="ptxmsg"></p></details></div>`;
     return;
@@ -1678,11 +1651,12 @@ function layout(){
 }
 async function openVideo(id){
   stopWatch();closePop(false);
-  Object.assign(W,{id,lines:[],cur:-1,stopAt:null,lib:!!VBY[id],timed:false,tab:'subs',ccOff:0,auto:''});
+  Object.assign(W,{id,lines:[],cur:-1,stopAt:null,lib:!!VBY[id],nm:0,timed:false,tab:'subs',ccOff:0});
   const v=VBY[id]||(S.myv||[]).find(x=>x.id===id)||N.list.find(x=>x.id===id)||{id,t:'',ch:''};
-  W.title=v.t||'YouTube video';
-  if(!VBY[id]){
-    S.myv=[{id,t:v.t||'',ch:v.ch||''},...(S.myv||[]).filter(x=>x.id!==id)].slice(0,20);save();
+  W.title=v.t||'YouTube video';W.v=v;if(v.x)W.lib=true;
+  if(v.x){S.myv=[v,...(S.myv||[]).filter(x=>x.id!==id)].slice(0,20);save();}
+  else if(!VBY[id]){
+    S.myv=[{id,t:v.t||'',ch:v.ch||'',mine:1},...(S.myv||[]).filter(x=>x.id!==id)].slice(0,20);save();
     if(!v.t)fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id)).then(r=>r.ok?r.json():null).then(d=>{
       if(!d)return;const m=S.myv.find(x=>x.id===id);if(m){m.t=d.title;m.ch=d.author_name;save();}
       if(W.id===id){W.title=d.title;const e=$('#vt');if(e)e.textContent=d.title;}}).catch(()=>{});
@@ -1690,12 +1664,12 @@ async function openVideo(id){
   renderWatch();window.scrollTo(0,0);
   try{
     if(VBY[id]){const r=await fetch('watch/'+id+'.json');const d=await r.json();if(W.id!==id)return;W.lines=d.l;try{prefetchLines(0);}catch(e){}}
+    else if(v.x){makePlayer(id);newSubs(v);return;}
     else{const d=JSON.parse(localStorage.getItem('hablaTx:'+id)||'null');if(Array.isArray(d))W.lines=d;}
   }catch(e){if(W.id===id&&VBY[id])$('#now').innerHTML='<p class="hintl">Couldn’t load the subtitles. Check your connection.</p>';}
   if(W.id!==id)return;
   W.timed=W.lines.some(l=>l[0]!=null);drawCtl();drawNow();drawTx();
   makePlayer(id);
-  if(!W.lines.length&&!VBY[id])autoSubs(id);
 }
 function goUrl(val){
   const id=ytId(val);
@@ -1704,50 +1678,31 @@ function goUrl(val){
   window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(val.trim()),'_blank','noopener');
   $('#vmsg').textContent='Pick a video on YouTube, tap Share, then Copy link. Come back here and tap Paste.';
 }
-/* automatic subtitles for any video: youtube-transcript.ai, with the user's own free key, kept only on this device */
-let TKEY='';try{TKEY=localStorage.getItem('hablaKey')||''}catch(e){}
-const getTxt=async(id,lang)=>{
-  const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);
-  try{const r=await fetch(`https://youtube-transcript.ai/transcript/${id}.txt?lang=${encodeURIComponent(lang)}&key=${encodeURIComponent(TKEY)}`,{signal:c.signal});
-    if(r.status===401||r.status===403)throw new Error('key');if(r.status===429)throw new Error('limit');if(!r.ok)throw new Error('none');return await r.text();}
-  catch(e){throw ['key','limit','none'].includes(e.message)?e:new Error('net');}
-  finally{clearTimeout(t);}
-};
-// splits the answer into its header and the "[0:19] text" paragraphs
-function splitTxt(x){
-  const L=x.replace(/\r/g,'').split('\n'),i=L.findIndex(l=>/^\s*\[(\d+:)?\d+:\d\d\]/.test(l));
-  return i<0?null:{head:L.slice(0,i).join('\n'),body:L.slice(i).map(l=>l.replace(/^\s*\[((?:\d+:)?\d+:\d\d)\]\s*/,'$1 ')).join('\n')};
-}
-const looksEs=t=>{const w=t.toLowerCase().split(/[^\p{L}]+/u).slice(0,1500);const n=a=>w.filter(x=>a.includes(x)).length;return n(['que','de','la','el','en','los','una','por','es'])>n(['the','of','and','to','is','you','that','it','in']);};
-async function autoSubs(id){
-  if(!TKEY||W.id!==id||W.lines.length)return;
-  W.auto='busy';drawTx();
-  let L=null,err='';
-  try{
-    let d=splitTxt(await getTxt(id,'es'));
-    if(d&&!looksEs(d.body)){const m=d.head.match(/\b((?:a-)?es(?:-\w+)?)\s*\(/);d=m?splitTxt(await getTxt(id,m[1])):null;if(d&&!looksEs(d.body))d=null;}
-    L=d?parseTranscript(d.body):[];if(!L.length)throw new Error('none');
-  }catch(e){err=e.message;}
-  if(W.id!==id)return;
-  if(!L||!L.length){W.auto=err||'none';drawTx();return;}
-  W.auto='';showLines(L);
-  const en=await trLines(L.map(l=>l[2]));L.forEach((l,i)=>l[3]=en[i]||'');
-  try{localStorage.setItem('hablaTx:'+id,JSON.stringify(L))}catch(e){}
-  if(W.id===id){drawNow();if(W.tab==='subs'&&wOpt.en==='on')drawTx();}
-}
 function showLines(L){
   W.lines=L;W.timed=L.some(l=>l[0]!=null);drawCtl();drawNow();drawTx();
   try{if(W.player&&W.player.unloadModule)W.player.unloadModule('captions');}catch(e){}
   try{prefetchLines(0);}catch(e){}
 }
-function saveKey(){
-  const k=$('#tkey').value.trim();if(!k)return;
-  TKEY=k;try{localStorage.setItem('hablaKey',k)}catch(e){}
-  if(W.id)autoSubs(W.id);else drawLib();
+async function newSubs(v){
+  let L=null;try{L=await vttLines(v);}catch(e){}
+  if(W.id!==v.id)return;
+  if(!L){W.lib=false;W.nm=1;drawNow();drawTx();return;}
+  showLines(L);
+  // English line by line, from where the video is
+  if(!L[0][3]){for(let i=0;i<L.length;i+=40){const b=L.slice(i,i+40),en=await trLines(b.map(l=>l[2]));b.forEach((l,j)=>l[3]=en[j]||'');
+    if(W.id!==v.id)return;if(W.cur>=i&&W.cur<i+40)drawNow();if(W.tab==='subs'&&wOpt.en==='on')drawTx();}}
 }
-const keyH=bad=>`<form class="keyf" id="keyf"><p>${bad?'<b>That key didn’t work.</b> Check it and paste it again.':'<b>Turn on tap-any-word subtitles for every new video.</b> One-time setup, free, 10 videos a day.'}</p>
-  <ol><li><a href="https://youtube-transcript.ai/get-api-key" target="_blank" rel="noopener">Get your free key</a> (sign in with Google)</li><li>Copy the key and paste it here:</li></ol>
-  <div class="row"><input id="tkey" placeholder="Paste your key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your youtube-transcript.ai key"><button class="btn">Turn on</button></div></form>`;
+// a plain video file, with the same controls as the YouTube player
+function filePlayer(v){
+  const e=document.createElement('video');Object.assign(e,{src:v.m,poster:v.p||'',controls:true,playsInline:true,preload:'metadata'});e.setAttribute('playsinline','');e.id='ytp';
+  e.style.cssText='width:100%;height:100%;background:#000;object-fit:contain';$('#ytp').replaceWith(e);
+  const ic=()=>{const b=$('#vplay');if(b)b.innerHTML=e.paused?PLAY:PAUSE;};e.onplay=e.onpause=ic;
+  e.onerror=()=>{if(W.id===v.id)$('#now').innerHTML='<p>This video didn’t load. Check your connection, or pick another one.</p>';};
+  W.player={getPlayerState:()=>e.paused?2:1,getCurrentTime:()=>e.currentTime,playVideo:()=>{const p=e.play();if(p)p.catch(()=>{});},pauseVideo:()=>e.pause(),seekTo:t=>{e.currentTime=t;},
+    setPlaybackRate:r=>{e.defaultPlaybackRate=e.playbackRate=r;},destroy:()=>{e.pause();e.removeAttribute('src');e.load();}};
+  W.player.setPlaybackRate(wOpt.slow?.75:1);
+  clearInterval(W.timer);W.timer=setInterval(tick,200);
+}
 async function usePasted(){
   const t=$('#ptx').value,id=W.id,m=$('#ptxmsg');
   const L=parseTranscript(t);if(!L.length){m.textContent='Paste the transcript text first.';return;}
@@ -1807,11 +1762,10 @@ wv.addEventListener('click',e=>{
     oen:()=>{wOpt.en={blur:'on',on:'off',off:'blur'}[wOpt.en];saveWOpt();drawCtl();drawNow();if(W.tab==='subs')drawTx();},
     osl:()=>{wOpt.slow=!wOpt.slow;saveWOpt();drawCtl();try{if(p)p.setPlaybackRate(wOpt.slow?.75:1);}catch(err){}},
     gopr:()=>switchTo(()=>{S.modes.watch='saved';}),
-    retx:()=>autoSubs(W.id),ptxgo:usePasted}[b.id]||(()=>{}))();
+    ptxgo:usePasted}[b.id]||(()=>{}))();
 });
 wv.addEventListener('submit',e=>{
   e.preventDefault();
-  if(e.target.id==='keyf'){saveKey();return;}
   if(e.target.id==='vadd')goUrl($('#vurl').value);
   if(e.target.id==='lk'){const w=wkey($('#lkw').value.trim().split(/\s+/)[0]||'');if(w){$('#lkw').blur();openPop(w,-1,$('#lkw'));}}
 });
