@@ -203,6 +203,7 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 6px}
 .vadd .vnew{flex:1 1 auto}
 .vnew:disabled{opacity:.55}
 #vfresh{scroll-margin-top:12px}
+.vold{margin-top:18px}
 .btn.sm{min-height:44px;padding:6px 14px;flex:none}
 .btn:disabled{opacity:.5;cursor:default}
 .vtop{display:flex;align-items:center;gap:12px;margin-bottom:10px}
@@ -1528,7 +1529,9 @@ const CHANS=window.HABLA_CHANNELS||[
   {id:'UCAL4AMMMXKxHDu3FqZV6CbQ',c:'Learners',f:''}, // Easy Spanish
   {id:'UCfG2VhlQgy5bHGmkpeKcjVA',c:'Learners',f:'es'}, // Spanish After Hours
 ];
+const NEWN=12;
 const N={list:[],busy:false,msg:'',up:{}};
+try{const a=JSON.parse(localStorage.getItem('hablaNew')||'[]');if(Array.isArray(a))N.list=a.filter(v=>v&&/^[\w-]{11}$/.test(v.id));}catch(e){}
 let SEENV=[];try{const a=JSON.parse(localStorage.getItem('hablaSeen')||'[]');if(Array.isArray(a))SEENV=a;}catch(e){}
 const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
 const inTime=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
@@ -1552,16 +1555,13 @@ const vInfo=id=>getJ('https://www.youtube.com/oembed?format=json&url='+encodeURI
 async function moreVideos(){
   if(N.busy)return;
   N.busy=true;N.msg='';drawFresh();
-  // reorder the subtitled videos right away, while the new ones load
-  const was=vOrder[0];do vOrder=shuf(VIDS);while(VIDS.length>1&&vOrder[0]===was);
-  const g=$('#vlib');if(g)g.innerHTML=vOrder.map(vCard).join('');
   const h=$('#vfresh');if(h&&h.getBoundingClientRect().top<0)h.scrollIntoView({block:'start'});
   const got=[];
   try{
     await inTime(ytApi(),10000);
-    // 8 videos, two per channel, from a random set of channels, four channels at a time
+    // 12 videos, two per channel, from a random set of channels, six channels at a time; they replace the whole list
     const chs=shuf(CHANS);
-    while(chs.length&&got.length<8)await Promise.all(chs.splice(0,4).map(async ch=>{
+    while(chs.length&&got.length<NEWN)await Promise.all(chs.splice(0,6).map(async ch=>{
       const all=await uploads(ch);if(!all.length)return;
       const skip=new Set([...VIDS,...(S.myv||[]),...N.list].map(v=>v.id));
       let left=all.filter(id=>!skip.has(id)&&!SEENV.includes(id));
@@ -1571,12 +1571,19 @@ async function moreVideos(){
       ok.forEach(v=>got.push({...v,c:ch.c,f:ch.f}));
     }));
   }catch(e){}
-  if(got.length){N.list=shuf(got).slice(0,8);SEENV=[...SEENV,...N.list.map(v=>v.id)].slice(-3000);try{localStorage.setItem('hablaSeen',JSON.stringify(SEENV))}catch(e){}}
+  if(got.length){N.list=shuf(got).slice(0,NEWN);SEENV=[...SEENV,...N.list.map(v=>v.id)].slice(-3000);try{localStorage.setItem('hablaSeen',JSON.stringify(SEENV));localStorage.setItem('hablaNew',JSON.stringify(N.list))}catch(e){}}
   else N.msg='Couldn’t load new videos. Check your connection and try again.';
   N.busy=false;drawFresh();
 }
 const vCard=v=>`<button type="button" class="vc" data-vid="${v.id}"><span class="th"><img src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" alt="" loading="lazy">${v.d?`<i>${mmss(v.d)}</i>`:''}</span><b>${esc(v.t||'YouTube video')}</b><small>${esc(v.ch||'')}${v.c?' · '+esc(v.c):''}${v.f?' · '+(v.f==='mx'?'Mexico':'Spain'):''}</small></button>`;
-const freshH=()=>(N.list.length||N.busy?`<h3 class="vh">New videos</h3>`:'')+(N.list.length?`<div class="vgrid${N.busy?' dim':''}">${N.list.map(vCard).join('')}</div>`:'')+(N.busy||N.msg?`<p class="vnote">${N.busy?'Finding new videos…':esc(N.msg)}</p>`:'');
+// only new videos on the screen; the subtitled ones and the ones already opened are folded away below
+const oldH=()=>{
+  const my=(S.myv||[]).filter(v=>!VBY[v.id]);
+  return (my.length?`<h3 class="vh">Your videos</h3><div class="vgrid">${my.map(vCard).join('')}</div>`:'')+`<h3 class="vh">With tap-any-word subtitles</h3><div class="vgrid" id="vlib">${VIDS.map(vCard).join('')}</div>`;
+};
+const freshH=()=>(N.busy||N.msg?`<p class="vnote">${N.busy?'Finding new videos…':esc(N.msg)}</p>`:'')
+  +(N.list.length?`<h3 class="vh">New videos</h3><div class="vgrid${N.busy?' dim':''}" id="vnewg">${N.list.map(vCard).join('')}</div><p class="vmore">${newBtn('vnew2')}</p>`:'')
+  +(N.list.length||N.busy?`<details class="tp vold"><summary>Older videos and tap-any-word subtitles</summary>${oldH()}</details>`:oldH());
 function drawFresh(){
   const f=$('#vfresh');if(!f)return;f.innerHTML=freshH();
   document.querySelectorAll('.vnew').forEach(b=>{b.disabled=N.busy;});
@@ -1587,14 +1594,9 @@ const STAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
 const CHK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 const SHUF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.5c5.5 0 5.5 10 11 10H21M3 17h3.5c2 0 3.200-1.300 4.200-3M13.300 10c1-1.700 2.200-3 4.200-3H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>';
 const newBtn=id=>`<button type="button" class="btn alt vnew" id="${id}"${N.busy?' disabled':''}>${SHUF}Shuffle videos</button>`;
-let vOrder=VIDS.slice();
 function wLib(){
-  const my=(S.myv||[]).filter(v=>!VBY[v.id]);
   return `<form class="vadd" id="vadd"><input id="vurl" placeholder="Paste a YouTube link, or search YouTube" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="YouTube link or search words">${navigator.clipboard&&navigator.clipboard.readText?'<button type="button" class="btn alt" id="vpaste">Paste</button>':''}<button class="btn">Go</button>${newBtn('vnew')}</form><p class="vnote" id="vmsg"></p>
-  <div id="vfresh" aria-live="polite">${freshH()}</div>
-  ${my.length?`<h3 class="vh">Your videos</h3><div class="vgrid">${my.map(vCard).join('')}</div>`:''}
-  <h3 class="vh">With tap-any-word subtitles</h3><div class="vgrid" id="vlib">${vOrder.map(vCard).join('')}</div>
-  <p class="vmore">${newBtn('vnew2')}</p>`;
+  <div id="vfresh" aria-live="polite">${freshH()}</div>`;
 }
 function wPlayer(){
   return `<div class="vtop"><button type="button" class="btn alt sm" id="vback">‹ Videos</button><b class="vt" id="vt">${esc(W.title)}</b></div>
@@ -1662,7 +1664,7 @@ function drawTx(){
 }
 function renderWatch(){
   const w=$('#watch');
-  if(!W.id){w.innerHTML=wLib();layout();return;}
+  if(!W.id){w.innerHTML=wLib();layout();if(!N.list.length&&!N.busy&&!N.msg&&!w.hidden)moreVideos();return;}
   w.innerHTML=wPlayer();W.timed=W.lines.some(l=>l[0]!=null);drawCtl();drawNow();drawTx();layout();
 }
 function layout(){
