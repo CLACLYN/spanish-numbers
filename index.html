@@ -198,6 +198,9 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 6px}
 .vc small{color:var(--soft);font-size:13px}
 .vc:hover b{color:var(--redink)}
 .vadd .vnew{flex:1 1 auto}
+.ptabs.vtabs{margin:18px 0 14px;border-color:var(--line)}.ptabs.vtabs button{color:var(--soft)}.ptabs.vtabs button[aria-selected=true]{color:var(--ink)}
+.vmore{margin:22px 0 4px;text-align:center}
+.vfeed{position:fixed;left:-9999px;top:0;width:200px;height:200px}
 .btn.sm{min-height:44px;padding:6px 14px;flex:none}
 .btn:disabled{opacity:.5;cursor:default}
 .vtop{display:flex;align-items:center;gap:12px;margin-bottom:10px}
@@ -1500,24 +1503,102 @@ function seekLine(i,stop){
   setCur(i,false);W.stopAt=stop||wOpt.ap?l[1]-.08:null;
 }
 
+/* new videos: the latest uploads of Spanish-language channels, read through the YouTube player (no API key needed) */
+const CHANS=window.HABLA_CHANNELS||[
+  {id:'UCVc4UGZM-G-HgTCYizkHb3g',c:'Food',f:'es'}, // Jorge Cremades
+  {id:'UC52hytXteCKmuOzMViTK8_w',c:'Science',f:'es'}, // CdeCiencia
+  {id:'UCoXtmmnLCbXDiSo8GxsmOzA',c:'Science',f:'es'}, // La gata de Schrödinger
+  {id:'UC36xmz34q02JYaZYKrMwXng',c:'Tech',f:'es'}, // Nate Gentile
+  {id:'UCECJDeK0MNapZbpaOzxrUPA',c:'Travel',f:'mx'}, // Luisito Comunica
+  {id:'UCi7TVXyvrIwqeS9tfYD8UDA',c:'Gaming',f:'es'}, // DjMaRiiO
+  {id:'UCbdSYaPD-lr1kW27UJuk8Pw',c:'Science',f:'es'}, // QuantumFracture
+  {id:'UCa3DVlGH2_QhvwuWlPa6MDQ',c:'Music',f:'es'}, // Jaime Altozano
+  {id:'UCQX_MZRCaluNKxkywkLEgfA',c:'Science',f:'es'}, // Date un Vlog
+  {id:'UCns-8DssCBba7M4nu7wk7Aw',c:'Science',f:'es'}, // Date un Voltio
+  {id:'UCH-Z8ya93m7_RD02WsCSZYA',c:'Maths',f:'es'}, // Derivando
+  {id:'UCV5G678sZwW5IcF3pCfRbHQ',c:'Science',f:'es'}, // La Hiperactina
+  {id:'UCy5znSnfMsDwaLlROnZ7Qbg',c:'Tech',f:'es'}, // Dot CSV
+  {id:'UCPH3Oz99Y_jrVBCQMjQZNSg',c:'History',f:'es'}, // Memorias de Pez
+  {id:'UCaVPhFg-Ax873wvhbNitsrQ',c:'Science',f:''}, // El Robot de Platón
+  {id:'UCTJTpwrK4a-ajXs4-Wry09A',c:'Travel',f:'mx'}, // alanxelmundo
+  {id:'UCpNbMDNc_GXApuxL4aHjSsA',c:'Food',f:''}, // Paulina Cocina
+  {id:'UCouyFdE9-Lrjo3M_2idKq1A',c:'Learners',f:''}, // Dreaming Spanish
+  {id:'UCAL4AMMMXKxHDu3FqZV6CbQ',c:'Learners',f:''}, // Easy Spanish
+  {id:'UCfG2VhlQgy5bHGmkpeKcjVA',c:'Learners',f:'es'}, // Spanish After Hours
+];
+const NEWN=12;
+const N={list:[],busy:false,msg:'',up:{}};
+try{const a=JSON.parse(localStorage.getItem('hablaNew')||'[]');if(Array.isArray(a))N.list=a.filter(v=>v&&/^[\w-]{11}$/.test(v.id));}catch(e){}
+let SEENV=[];try{const a=JSON.parse(localStorage.getItem('hablaSeen')||'[]');if(Array.isArray(a))SEENV=a;}catch(e){}
+const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+const inTime=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
+// ids of a channel's newest uploads (up to 200); UULF is YouTube's list of uploads without Shorts.
+// Each channel gets its own short-lived hidden player: a reused one hands back the previous channel's list.
+async function uploads(ch){
+  if(N.up[ch.id])return N.up[ch.id];
+  const box=document.createElement('div');box.className='vfeed';box.setAttribute('aria-hidden','true');box.inert=true;box.innerHTML='<div></div>';document.body.appendChild(box);
+  let p=null,ids=[];
+  try{
+    await inTime(new Promise(res=>{p=new YT.Player(box.firstChild,{width:200,height:200,playerVars:{playsinline:1,listType:'playlist',list:'UULF'+ch.id.slice(2)},events:{onReady:res}});}),8000);
+    for(let i=0;i<30&&!ids.length;i++){ids=(p.getPlaylist()||[]).slice();if(!ids.length)await new Promise(res=>setTimeout(res,100));}
+  }catch(e){}
+  try{p.destroy();}catch(e){}
+  box.remove();
+  if(ids.length)N.up[ch.id]=ids;
+  return ids;
+}
+// title and channel; null when the video is gone or can't play inside other apps
+const vInfo=id=>getJ('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id),{},6000).then(d=>({id,t:d.title,ch:d.author_name})).catch(()=>null);
+// Shuffle: a completely new list. Anything that was ever on the screen (hablaSeen), opened or in the transcript list never comes back.
+async function moreVideos(){
+  if(N.busy)return;
+  N.busy=true;N.msg='';setVTab('new');
+  const got=[],skip=new Set([...VIDS,...(S.myv||[]),...N.list].map(v=>v.id).concat(SEENV));
+  let reached=0;
+  try{
+    await inTime(ytApi(),10000);
+    // up to two per channel, from a random set of channels, six channels at a time
+    const chs=shuf(CHANS);
+    while(chs.length&&got.length<NEWN)await Promise.all(chs.splice(0,6).map(async ch=>{
+      const all=await uploads(ch);if(!all.length)return;
+      reached++;
+      const pick=shuf(all.filter(id=>!skip.has(id))).slice(0,4);
+      const ok=(await Promise.all(pick.map(vInfo))).filter(Boolean).slice(0,2);
+      ok.forEach(v=>{if(!skip.has(v.id)){skip.add(v.id);got.push({...v,c:ch.c,f:ch.f});}});
+    }));
+  }catch(e){}
+  if(got.length){
+    N.list=shuf(got).slice(0,NEWN);SEENV=[...SEENV,...N.list.map(v=>v.id)].slice(-8000);
+    try{localStorage.setItem('hablaSeen',JSON.stringify(SEENV));localStorage.setItem('hablaNew',JSON.stringify(N.list))}catch(e){}
+  }else N.msg=reached>=CHANS.length?'You’ve seen every video from these channels. New uploads will show up here.':'Couldn’t load new videos. Check your connection and tap Shuffle again.';
+  N.busy=false;drawLib();
+}
+
 /* screens */
 const STAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
 const CHK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 const SHUF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3.5c5.5 0 5.5 10 11 10H21M3 17h3.5c2 0 3.200-1.300 4.200-3M13.300 10c1-1.700 2.200-3 4.200-3H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>';
 const vCard=v=>`<button type="button" class="vc" data-vid="${v.id}"><span class="th"><img src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" alt="" loading="lazy">${v.d?`<i>${mmss(v.d)}</i>`:''}</span><b>${esc(v.t||'YouTube video')}</b><small>${esc(v.ch||'')}${v.c?' · '+esc(v.c):''}${v.f?' · '+(v.f==='mx'?'Mexico':'Spain'):''}</small></button>`;
-// Shuffle only reorders the videos that have a transcript; it never brings in videos without one
-let vOrder=VIDS.slice();
-function shuffleVideos(){
-  const first=vOrder[0];
-  for(let i=vOrder.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[vOrder[i],vOrder[j]]=[vOrder[j],vOrder[i]];}
-  if(vOrder.length>1&&vOrder[0]===first)vOrder.push(vOrder.shift());
-  $('#vlib').innerHTML=vOrder.map(vCard).join('');
+// two lists: "New videos" (Shuffle replaces all of it) and the videos with a tappable transcript, which stay put
+let vTab='tx';try{if(localStorage.getItem('hablaVTab')==='new'&&N.list.length)vTab='new';}catch(e){}
+function setVTab(t){vTab=t;try{localStorage.setItem('hablaVTab',t)}catch(e){}drawLib();}
+function vlibH(){
+  const tab=(k,l)=>`<button type="button" role="tab" data-vtab="${k}" aria-selected="${vTab===k}">${l}</button>`;
+  const my=(S.myv||[]).filter(v=>!VBY[v.id]);
+  const nw=(N.busy?'<p class="vnote" role="status">Finding new videos…</p>':N.msg?`<p class="vnote" role="status">${esc(N.msg)}</p>`:'')
+    +(N.list.length&&!N.busy?`<div class="vgrid" id="vnewg">${N.list.map(vCard).join('')}</div><p class="vmore"><button type="button" class="btn alt vnew" id="vnew2">${SHUF}Shuffle again</button></p>`:'')
+    +(!N.list.length&&!N.busy&&!N.msg?'<p class="vnote">Tap Shuffle videos to get a new list.</p>':'');
+  const tx=`<div class="vgrid" id="vlib">${VIDS.map(vCard).join('')}</div>`+(my.length?`<h3 class="vh">Your videos</h3><div class="vgrid">${my.map(vCard).join('')}</div>`:'');
+  return `<div class="ptabs vtabs" role="tablist">${tab('new','New videos')}${tab('tx',`With transcript (${VIDS.length})`)}</div>${vTab==='new'?nw:tx}`;
+}
+function drawLib(){
+  const b=$('#vlists');if(!b)return;b.innerHTML=vlibH();
+  document.querySelectorAll('.vnew').forEach(x=>{x.disabled=N.busy;});
+  if(N.busy&&b.getBoundingClientRect().top<0)window.scrollTo(0,0);
 }
 function wLib(){
-  const my=(S.myv||[]).filter(v=>!VBY[v.id]);
-  return `<form class="vadd" id="vadd"><input id="vurl" placeholder="Paste a YouTube link, or search YouTube" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="YouTube link or search words">${navigator.clipboard&&navigator.clipboard.readText?'<button type="button" class="btn alt" id="vpaste">Paste</button>':''}<button class="btn">Go</button><button type="button" class="btn alt vnew" id="vnew">${SHUF}Shuffle videos</button></form><p class="vnote" id="vmsg"></p>
-<h3 class="vh">With tap-any-word subtitles</h3><div class="vgrid" id="vlib">${vOrder.map(vCard).join('')}</div>
-  ${my.length?`<h3 class="vh">Your videos, no transcript</h3><div class="vgrid">${my.map(vCard).join('')}</div>`:''}`;
+  return `<form class="vadd" id="vadd"><input id="vurl" placeholder="Paste a YouTube link, or search YouTube" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="YouTube link or search words">${navigator.clipboard&&navigator.clipboard.readText?'<button type="button" class="btn alt" id="vpaste">Paste</button>':''}<button class="btn">Go</button><button type="button" class="btn alt vnew" id="vnew"${N.busy?' disabled':''}>${SHUF}Shuffle videos</button></form><p class="vnote" id="vmsg"></p>
+  <div id="vlists">${vlibH()}</div>`;
 }
 function wPlayer(){
   return `<div class="vtop"><button type="button" class="btn alt sm" id="vback">‹ Videos</button><b class="vt" id="vt">${esc(W.title)}</b></div>
@@ -1598,7 +1679,7 @@ function layout(){
 async function openVideo(id){
   stopWatch();closePop(false);
   Object.assign(W,{id,lines:[],cur:-1,stopAt:null,lib:!!VBY[id],timed:false,tab:'subs',ccOff:0});
-  const v=VBY[id]||(S.myv||[]).find(x=>x.id===id)||{id,t:'',ch:''};
+  const v=VBY[id]||(S.myv||[]).find(x=>x.id===id)||N.list.find(x=>x.id===id)||{id,t:'',ch:''};
   W.title=v.t||'YouTube video';
   if(!VBY[id]){
     S.myv=[{id,t:v.t||'',ch:v.ch||''},...(S.myv||[]).filter(x=>x.id!==id)].slice(0,20);save();
@@ -1663,6 +1744,7 @@ wv.addEventListener('click',e=>{
   const bl=t.closest('.ten.blur');if(bl){bl.classList.toggle('show');return;}
   const sk=t.closest('[data-seek]');if(sk){seekLine(+sk.dataset.seek);return;}
   const st=t.closest('[data-star]');if(st){toggleSaveLine(+st.dataset.star);return;}
+  const vt=t.closest('[data-vtab]');if(vt){if(!N.busy)setVTab(vt.dataset.vtab);return;}
   const tb=t.closest('[data-tab]');if(tb){W.tab=tb.dataset.tab;drawTx();return;}
   const kn=t.closest('[data-known]');if(kn){toggleKnown(kn.dataset.known);const li=kn.closest('li');if(li&&S.known[kn.dataset.known])li.remove();return;}
   const sw=t.closest('[data-saveword]');if(sw){toggleSaveWord(sw.dataset.saveword,-1);return;}
@@ -1672,7 +1754,7 @@ wv.addEventListener('click',e=>{
   const p=pl();
   ({vback:()=>{stopWatch();closePop(false);W.id=null;renderWatch();window.scrollTo(0,0);},
     vpaste:async()=>{try{const x=await navigator.clipboard.readText();$('#vurl').value=x;if(ytId(x))goUrl(x);}catch(err){$('#vmsg').textContent='Couldn’t read the clipboard. Long-press the box and choose Paste.';}},
-    vnew:shuffleVideos,
+    vnew:moreVideos,vnew2:moreVideos,
     vplay:()=>{if(!p)return;try{if(p.getPlayerState()===1)p.pauseVideo();else p.playVideo();}catch(err){}},
     vrep:()=>seekLine(Math.max(0,W.cur),true),
     vprev:()=>{let i=W.cur;try{if(p&&W.lines[i]&&p.getCurrentTime()-W.lines[i][0]<1.2)i--;}catch(err){}seekLine(Math.max(0,i));},
